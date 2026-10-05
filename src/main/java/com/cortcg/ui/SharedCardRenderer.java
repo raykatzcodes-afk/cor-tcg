@@ -41,7 +41,7 @@ public final class SharedCardRenderer
 	private static final float BANDED_TITLE_EM_MIN = 0.80f;
 	private static final int BANDED_TITLE_FIT_STEPS = 10;
 
-	public static final String CARD_BACK_PATH = "/images/Cardback_new.png";
+	public static final String CARD_BACK_PATH = "bundled:images/cardback.png";
 /** Not instantiated; all members are static. */
 	private SharedCardRenderer()
 	{

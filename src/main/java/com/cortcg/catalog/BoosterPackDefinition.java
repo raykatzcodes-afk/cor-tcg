@@ -44,7 +44,7 @@ public class BoosterPackDefinition
 		}
 		return id;
 	}
-/** Whether {@code path} is a hosted asset reference (site-relative or {@code https://}) rather than a bundled resource path. */
+/** Whether {@code path} is an image the cache can load: site-relative, {@code https://}, or bundled with the plugin ({@code bundled:...}). */
 	public static boolean isHostedImagePath(String path)
 	{
 		if (path == null || path.isBlank())
@@ -52,9 +52,9 @@ public class BoosterPackDefinition
 			return false;
 		}
 		String t = path.trim();
-		return t.startsWith("/") || t.startsWith("https://");
+		return t.startsWith("/") || t.startsWith("https://") || t.startsWith("bundled:");
 	}
-/** The pack's reveal-sleeve image path, or {@code null} if {@link #image} isn't a hosted path. */
+/** The pack's reveal-sleeve image path, or {@code null} if {@link #image} isn't a loadable path. */
 	public String revealSleevePath()
 	{
 		return isHostedImagePath(image) ? image.trim() : null;

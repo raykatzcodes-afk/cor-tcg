@@ -88,6 +88,13 @@ final class ImageCacheIdentity
 			return MAX_MEMORY_IMAGE_EDGE_PX;
 		}
 		String lower = url.toLowerCase(Locale.ROOT);
+		if (lower.startsWith(CardImageCacheService.BUNDLED_PREFIX))
+		{
+			// the CoR set's own art: pack sleeves big, everything else full-art sized, so it stays sharp when zoomed
+			return lower.contains("packs/") && !lower.contains("thumbnail")
+				? MAX_MEMORY_PACK_SLEEVE_EDGE_PX
+				: MAX_MEMORY_FULL_ART_EDGE_PX;
+		}
 		if (lower.contains("/images/cardback"))
 		{
 			return MAX_MEMORY_FULL_ART_EDGE_PX;

@@ -65,7 +65,7 @@ public class CardCatalogService
 		return CompletableFuture.completedFuture(null);
 	}
 
-	static List<CardDefinition> read(Gson gson)
+	public static List<CardDefinition> read(Gson gson)
 	{
 		try (InputStream in = CardCatalogService.class.getResourceAsStream(RESOURCE))
 		{

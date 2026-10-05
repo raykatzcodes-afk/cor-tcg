@@ -1,6 +1,9 @@
 {
   "version": "placeholder-1",
   "cards": [
+    { "id": 0, "name": "Dummy Card", "category": ["CoR"], "tierLabel": "Epic", "score": 200,
+      "imageUrl": "bundled:cards/dummy-card.png", "foilImagePath": "bundled:cards/dummy-card-foil.png",
+      "artistName": "CoR art team", "examine": "Shows where card art sits. Replace me with real art!" },
     { "id": 1, "name": "Opal Recruit", "category": ["CoR", "Gem League"], "tierLabel": "Common", "score": 10, "examine": "Fresh to the clan. Placeholder card." },
     { "id": 2, "name": "Sapphire Scout", "category": ["CoR", "Gem League"], "tierLabel": "Common", "score": 12, "examine": "Placeholder card." },
     { "id": 3, "name": "Emerald Skiller", "category": ["CoR", "Gem League"], "tierLabel": "Common", "score": 14, "examine": "Placeholder card." },
