@@ -10,15 +10,143 @@ import java.awt.geom.Rectangle2D;
  */
 public final class CaptureFrame
 {
-	/** The frame fills at most this share of the screen's width and height, centred. */
-	static final double MAX_WIDTH_SHARE = 0.86;
-	static final double MAX_HEIGHT_SHARE = 0.78;
+	/** A new frame fills at most this share of the screen's width and height, centred; players resize it from there. */
+	static final double MAX_WIDTH_SHARE = 0.6;
+	static final double MAX_HEIGHT_SHARE = 0.6;
+	/** How close (px) to an edge or corner a press grabs it rather than the inside. */
+	public static final int GRAB_PX = 10;
+
+	/** What a press on the frame grabbed: the inside (moves it), an edge or a corner (resize it). */
+	public enum Handle
+	{
+		MOVE(0, 0), N(0, -1), S(0, 1), E(1, 0), W(-1, 0), NE(1, -1), NW(-1, -1), SE(1, 1), SW(-1, 1);
+
+		/** direction the grabbed side moves in: -1 left/up, 1 right/down, 0 not at all */
+		final int dx;
+		final int dy;
+
+		Handle(int dx, int dy)
+		{
+			this.dx = dx;
+			this.dy = dy;
+		}
+	}
 
 	private CaptureFrame()
 	{
 	}
 
-	/** The frame for {@code mode} on a {@code screenW} x {@code screenH} screen, as fractions (0..1) of it. */
+	/** The smallest frame width (px) for {@code mode}, so the art isn't blurry on a card. */
+	public static int minWidth(ArtMode mode)
+	{
+		return mode == ArtMode.MAIN ? 320 : 200;
+	}
+
+	/** What a press at ({@code x}, {@code y}) grabs on {@code frame}: corners first, then edges, then the inside; null if outside. */
+	public static Handle hit(Rectangle frame, int x, int y)
+	{
+		Rectangle grab = new Rectangle(frame.x - GRAB_PX, frame.y - GRAB_PX, frame.width + 2 * GRAB_PX, frame.height + 2 * GRAB_PX);
+		if (!grab.contains(x, y))
+		{
+			return null;
+		}
+		boolean left = Math.abs(x - frame.x) <= GRAB_PX;
+		boolean right = Math.abs(x - (frame.x + frame.width)) <= GRAB_PX;
+		boolean top = Math.abs(y - frame.y) <= GRAB_PX;
+		boolean bottom = Math.abs(y - (frame.y + frame.height)) <= GRAB_PX;
+		if (top && left)
+		{
+			return Handle.NW;
+		}
+		if (top && right)
+		{
+			return Handle.NE;
+		}
+		if (bottom && left)
+		{
+			return Handle.SW;
+		}
+		if (bottom && right)
+		{
+			return Handle.SE;
+		}
+		if (top)
+		{
+			return Handle.N;
+		}
+		if (bottom)
+		{
+			return Handle.S;
+		}
+		if (left)
+		{
+			return Handle.W;
+		}
+		if (right)
+		{
+			return Handle.E;
+		}
+		return frame.contains(x, y) ? Handle.MOVE : null;
+	}
+
+	/**
+	 * {@code start} after dragging {@code handle} by ({@code dx}, {@code dy}) px: moved, or resized with its shape kept
+	 * and the opposite side (or, for an edge, the middle of the other axis) held still. Always stays on the
+	 * {@code screenW} x {@code screenH} screen and no smaller than {@code minW} wide (unless the screen is smaller).
+	 */
+	public static Rectangle drag(Rectangle start, Handle handle, int dx, int dy, double aspect, int screenW, int screenH, int minW)
+	{
+		if (handle == Handle.MOVE)
+		{
+			int x = clamp(start.x + dx, 0, Math.max(0, screenW - start.width));
+			int y = clamp(start.y + dy, 0, Math.max(0, screenH - start.height));
+			return new Rectangle(x, y, start.width, start.height);
+		}
+
+		// the point that stays put while resizing
+		double ax = handle.dx > 0 ? start.x : handle.dx < 0 ? start.x + start.width : start.getCenterX();
+		double ay = handle.dy > 0 ? start.y : handle.dy < 0 ? start.y + start.height : start.getCenterY();
+
+		double wFromX = start.width + handle.dx * dx;
+		double wFromY = (start.height + handle.dy * dy) * aspect;
+		double w;
+		if (handle.dx == 0)
+		{
+			w = wFromY;
+		}
+		else if (handle.dy == 0)
+		{
+			w = wFromX;
+		}
+		else
+		{
+			// a corner follows whichever way the mouse moved further
+			w = Math.abs(dx) >= Math.abs(dy) * aspect ? wFromX : wFromY;
+		}
+
+		double roomX = handle.dx > 0 ? screenW - ax : handle.dx < 0 ? ax : 2 * Math.min(ax, screenW - ax);
+		double roomY = handle.dy > 0 ? screenH - ay : handle.dy < 0 ? ay : 2 * Math.min(ay, screenH - ay);
+		double maxW = Math.min(roomX, roomY * aspect);
+		w = Math.max(Math.min(minW, maxW), Math.min(w, maxW));
+		double h = w / aspect;
+
+		double x = handle.dx > 0 ? ax : handle.dx < 0 ? ax - w : ax - w / 2;
+		double y = handle.dy > 0 ? ay : handle.dy < 0 ? ay - h : ay - h / 2;
+		return new Rectangle((int) Math.round(x), (int) Math.round(y), (int) Math.round(w), (int) Math.round(h));
+	}
+
+	/** {@code px} on a {@code screenW} x {@code screenH} screen, as fractions of it. */
+	public static Rectangle2D.Double toFractions(Rectangle px, int screenW, int screenH)
+	{
+		if (screenW <= 0 || screenH <= 0)
+		{
+			return new Rectangle2D.Double(0, 0, 0, 0);
+		}
+		return new Rectangle2D.Double(px.x / (double) screenW, px.y / (double) screenH,
+			px.width / (double) screenW, px.height / (double) screenH);
+	}
+
+	/** A new frame for {@code mode} on a {@code screenW} x {@code screenH} screen, as fractions (0..1) of it. */
 	public static Rectangle2D.Double fractions(ArtMode mode, int screenW, int screenH)
 	{
 		if (screenW <= 0 || screenH <= 0)

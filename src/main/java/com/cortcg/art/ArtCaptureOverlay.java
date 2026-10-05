@@ -24,6 +24,7 @@ public class ArtCaptureOverlay extends Overlay
 	private static final Color FRAME = new Color(212, 175, 55);
 	private static final Color TEXT_BAND = new Color(255, 80, 80, 60);
 	private static final Color SAFE = new Color(120, 255, 160, 170);
+	private static final int HANDLE_PX = 8;
 
 	private final Client client;
 	private final ArtCaptureService captureService;
@@ -70,9 +71,10 @@ public class ArtCaptureOverlay extends Overlay
 		g.setColor(FRAME);
 		g.setStroke(new BasicStroke(3));
 		g.drawRect(frame.x, frame.y, frame.width, frame.height);
+		drawHandles(g, frame);
 
 		g.setFont(FontManager.getRunescapeBoldFont());
-		String hint = mode.label + ": line up your shot, then press Snap in the CoR TCG sidebar";
+		String hint = mode.label + ": drag the edges to resize, drag inside to move, then Snap in the sidebar";
 		drawHint(g, hint, w / 2, Math.max(16, frame.y - 8));
 		if (mode == ArtMode.FOIL)
 		{
@@ -81,6 +83,28 @@ public class ArtCaptureOverlay extends Overlay
 				Math.min(h - 4, frame.y + frame.height + 16));
 		}
 		return null;
+	}
+
+	/** Small squares on the corners and edge middles, where the frame can be grabbed to resize it. */
+	private static void drawHandles(Graphics2D g, Rectangle frame)
+	{
+		int s = HANDLE_PX;
+		int[] xs = {frame.x, frame.x + frame.width / 2, frame.x + frame.width};
+		int[] ys = {frame.y, frame.y + frame.height / 2, frame.y + frame.height};
+		for (int x : xs)
+		{
+			for (int y : ys)
+			{
+				if (x == xs[1] && y == ys[1])
+				{
+					continue;
+				}
+				g.setColor(Color.BLACK);
+				g.fillRect(x - s / 2 - 1, y - s / 2 - 1, s + 2, s + 2);
+				g.setColor(FRAME);
+				g.fillRect(x - s / 2, y - s / 2, s, s);
+			}
+		}
 	}
 
 	private static void band(Graphics2D g, Rectangle frame, double from, double to)

@@ -2,6 +2,7 @@ package com.cortcg;
 
 import com.cortcg.art.ArtCaptureOverlay;
 import com.cortcg.art.ArtCaptureService;
+import com.cortcg.art.ArtFrameMouseListener;
 import com.cortcg.art.ArtSubmissionStore;
 import com.cortcg.catalog.CardCatalogService;
 import com.cortcg.catalog.CardDatabase;
@@ -100,6 +101,8 @@ public class CorTcgPlugin extends Plugin
 	@Inject
 	private ArtCaptureOverlay artCaptureOverlay;
 	@Inject
+	private ArtFrameMouseListener artFrameMouseListener;
+	@Inject
 	private ArtSubmissionStore artSubmissionStore;
 	@Inject
 	private TcgPanel tcgPanel;
@@ -150,6 +153,7 @@ public class CorTcgPlugin extends Plugin
 		mouseManager.registerMouseListener(packRevealInputListener);
 		mouseManager.registerMouseWheelListener(packRevealInputListener);
 		keyManager.registerKeyListener(packRevealInputListener);
+		mouseManager.registerMouseListener(artFrameMouseListener);
 		eventBus.register(creditsRateTracker);
 		packCatalogService.setChangeListener(this::refreshPanelOnEdt);
 		cardCatalogService.setChangeListener(this::refreshPanelOnEdt);
@@ -178,6 +182,7 @@ public class CorTcgPlugin extends Plugin
 		mouseManager.unregisterMouseListener(packRevealInputListener);
 		mouseManager.unregisterMouseWheelListener(packRevealInputListener);
 		keyManager.unregisterKeyListener(packRevealInputListener);
+		mouseManager.unregisterMouseListener(artFrameMouseListener);
 		packRevealSoundService.hardStop();
 		packRevealService.reset();
 		packCatalogService.setChangeListener(null);

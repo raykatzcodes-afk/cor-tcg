@@ -26,6 +26,8 @@ public class ArtCaptureService
 	private volatile ArtMode mode;
 	/** set while a snap waits for a frame without the overlay */
 	private volatile boolean snapping;
+	/** the frame as fractions of the screen; players move and resize it */
+	private volatile Rectangle2D.Double frame = new Rectangle2D.Double();
 	private volatile Runnable changeListener;
 
 	@Inject
@@ -41,10 +43,18 @@ public class ArtCaptureService
 		changeListener = listener;
 	}
 
+	/** Starts (or switches) capture with a fresh frame of {@code artMode}'s shape in the middle of the screen. */
 	public void start(ArtMode artMode)
 	{
+		frame = CaptureFrame.fractions(artMode, client.getCanvasWidth(), client.getCanvasHeight());
 		mode = artMode;
 		changed();
+	}
+
+	/** Moves or resizes the frame to {@code px} on a {@code screenW} x {@code screenH} screen. */
+	void setFrame(Rectangle px, int screenW, int screenH)
+	{
+		frame = CaptureFrame.toFractions(px, screenW, screenH);
 	}
 
 	public void cancel()
@@ -73,8 +83,7 @@ public class ArtCaptureService
 	/** The frame on the current screen, as fractions of it. */
 	Rectangle2D.Double currentFrame()
 	{
-		ArtMode m = mode;
-		return m == null ? new Rectangle2D.Double() : CaptureFrame.fractions(m, client.getCanvasWidth(), client.getCanvasHeight());
+		return mode == null ? new Rectangle2D.Double() : frame;
 	}
 
 	/**
