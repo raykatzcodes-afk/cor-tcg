@@ -1,0 +1,7 @@
+{
+  "version": "placeholder-1",
+  "packSize": 5,
+  "packs": [
+    { "id": "cor-starter", "name": "CoR Starter Pack", "category": ["CoR"], "price": 1000 }
+  ]
+}

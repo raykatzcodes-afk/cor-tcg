@@ -1,13 +1,53 @@
 package com.cortcg;
 
+import com.cortcg.catalog.CardCatalogService;
+import com.cortcg.catalog.CardDatabase;
+import com.cortcg.catalog.PackCatalogService;
+import com.cortcg.command.TcgDevCommands;
+import com.cortcg.credit.CreditsRateTracker;
+import com.cortcg.overlay.CreditsInfoboxMenuHandler;
+import com.cortcg.overlay.CreditsInfoboxOverlay;
+import com.cortcg.overlay.PackRevealInputListener;
+import com.cortcg.overlay.PackRevealOverlay;
+import com.cortcg.pack.PackRevealService;
+import com.cortcg.pack.PackRevealSoundService;
+import com.cortcg.persist.TcgSaveTrigger;
+import com.cortcg.state.TcgStateService;
+import com.cortcg.ui.TcgPanel;
+import com.cortcg.util.TcgPluginGameMessages;
 import com.google.inject.Provides;
+import java.awt.image.BufferedImage;
+import javax.inject.Inject;
+import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.events.CommandExecuted;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.GameTick;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ClientShutdown;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.OverlayMenuClicked;
+import net.runelite.client.events.RuneScapeProfileChanged;
+import net.runelite.client.input.KeyManager;
+import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.ImageUtil;
 
 /**
- * CoR TCG: collect the CoR clan's own trading cards. Points and packs belong to your CoR profile.
+ * CoR TCG: collect the CoR clan's own trading cards. Wires up the sidebar panel, the pack-opening overlay and
+ * the card and pack catalogs, and saves your collection per account. Points and packs will belong to your CoR
+ * profile on the clan server; until it has TCG endpoints, everything is kept on this computer.
+ * <p>
  * The card framework and interface are adapted from OSRS TCG by Az (see README).
  */
 @Slf4j
@@ -18,16 +58,203 @@ import net.runelite.client.plugins.PluginDescriptor;
 )
 public class CorTcgPlugin extends Plugin
 {
+	@Inject
+	private Client client;
+	@Inject
+	private ClientThread clientThread;
+	@Inject
+	private ChatMessageManager chatMessageManager;
+	@Inject
+	private CorTcgConfig config;
+	@Inject
+	private TcgStateService stateService;
+	@Inject
+	private CardDatabase cardDatabase;
+	@Inject
+	private CardCatalogService cardCatalogService;
+	@Inject
+	private PackCatalogService packCatalogService;
+	@Inject
+	private PackRevealService packRevealService;
+	@Inject
+	private PackRevealSoundService packRevealSoundService;
+	@Inject
+	private PackRevealOverlay packRevealOverlay;
+	@Inject
+	private PackRevealInputListener packRevealInputListener;
+	@Inject
+	private CreditsInfoboxOverlay creditsInfoboxOverlay;
+	@Inject
+	private CreditsInfoboxMenuHandler creditsInfoboxMenuHandler;
+	@Inject
+	private CreditsRateTracker creditsRateTracker;
+	@Inject
+	private TcgDevCommands devCommands;
+	@Inject
+	private TcgPanel tcgPanel;
+	@Inject
+	private OverlayManager overlayManager;
+	@Inject
+	private MouseManager mouseManager;
+	@Inject
+	private KeyManager keyManager;
+	@Inject
+	private ClientToolbar clientToolbar;
+	@Inject
+	private EventBus eventBus;
+
+	private NavigationButton navigationButton;
+	/** account whose collection is loaded, or -1 */
+	private long loadedAccountHash = -1L;
+
 	@Override
 	protected void startUp()
 	{
-		log.debug("CoR TCG started");
+		cardCatalogService.loadBundled();
+		packCatalogService.loadBundled();
+		if (client.getAccountHash() != -1L)
+		{
+			loadStateIfLoggedIn();
+		}
+		log.debug("CoR TCG started: {} cards, {} packs", cardDatabase.size(), packCatalogService.getVisibleBoosters().size());
+
+		navigationButton = NavigationButton.builder()
+			.tooltip("CoR TCG")
+			.icon(buildPanelIcon())
+			.priority(6)
+			.panel(tcgPanel)
+			.build();
+		clientToolbar.addNavigation(navigationButton);
+		overlayManager.add(packRevealOverlay);
+		overlayManager.add(creditsInfoboxOverlay);
+		mouseManager.registerMouseListener(packRevealInputListener);
+		mouseManager.registerMouseWheelListener(packRevealInputListener);
+		keyManager.registerKeyListener(packRevealInputListener);
+		eventBus.register(creditsRateTracker);
+		packCatalogService.setChangeListener(this::refreshPanelOnEdt);
+		cardCatalogService.setChangeListener(this::refreshPanelOnEdt);
+		tcgPanel.start();
+		tcgPanel.refresh();
+		TcgPluginGameMessages.setPrefixColor(config.chatPrefixColor());
 	}
 
 	@Override
 	protected void shutDown()
 	{
-		log.debug("CoR TCG stopped");
+		if (!stateService.saveFullCheckpoint(TcgSaveTrigger.PLUGIN_UNLOAD))
+		{
+			log.warn("CoR TCG failed to save your collection on plugin unload");
+		}
+		if (navigationButton != null)
+		{
+			clientToolbar.removeNavigation(navigationButton);
+			navigationButton = null;
+		}
+		eventBus.unregister(creditsRateTracker);
+		overlayManager.remove(packRevealOverlay);
+		overlayManager.remove(creditsInfoboxOverlay);
+		mouseManager.unregisterMouseListener(packRevealInputListener);
+		mouseManager.unregisterMouseWheelListener(packRevealInputListener);
+		keyManager.unregisterKeyListener(packRevealInputListener);
+		packRevealSoundService.hardStop();
+		packRevealService.reset();
+		packCatalogService.setChangeListener(null);
+		cardCatalogService.setChangeListener(null);
+		tcgPanel.stop();
+		loadedAccountHash = -1L;
+	}
+
+	/** Gives up on a pack reveal still waiting for its cards after the timeout. */
+	@Subscribe
+	public void onGameTick(GameTick event)
+	{
+		if (!packRevealService.isAwaitingServerPulls())
+		{
+			return;
+		}
+		packRevealService.tick();
+		if (packRevealService.consumePendingPullsTimeout())
+		{
+			TcgPluginGameMessages.queueOnClientThread(clientThread, chatMessageManager,
+				PackRevealService.PENDING_PULLS_TIMEOUT_MESSAGE);
+			tcgPanel.clearPackRevealSidebarFreeze();
+			SwingUtilities.invokeLater(tcgPanel::refreshAfterPackRevealClose);
+		}
+	}
+
+	@Subscribe
+	public void onClientShutdown(ClientShutdown event)
+	{
+		stateService.saveFullCheckpoint(TcgSaveTrigger.CLIENT_SHUTDOWN);
+	}
+
+	/** Loads the account's collection on login; saves it on logout. */
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		GameState gs = event.getGameState();
+		if (gs == GameState.LOGIN_SCREEN)
+		{
+			stateService.saveFullCheckpoint(TcgSaveTrigger.LOGOUT);
+			stateService.clearInMemoryState();
+			loadedAccountHash = -1L;
+		}
+		else if (gs == GameState.LOGGED_IN)
+		{
+			loadStateIfLoggedIn();
+		}
+		tcgPanel.refresh();
+	}
+
+	@Subscribe
+	public void onRuneScapeProfileChanged(RuneScapeProfileChanged event)
+	{
+		loadedAccountHash = -1L;
+		loadStateIfLoggedIn();
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (CorTcgConfig.GROUP.equals(event.getGroup()) && "chatPrefixColor".equals(event.getKey()))
+		{
+			TcgPluginGameMessages.setPrefixColor(config.chatPrefixColor());
+		}
+	}
+
+	@Subscribe
+	public void onCommandExecuted(CommandExecuted event)
+	{
+		devCommands.onCommandExecuted(event);
+	}
+
+	@Subscribe
+	public void onOverlayMenuClicked(OverlayMenuClicked event)
+	{
+		creditsInfoboxMenuHandler.onOverlayMenuClicked(event);
+	}
+
+	/** Loads the saved collection for the logged-in account, once per login. */
+	private void loadStateIfLoggedIn()
+	{
+		long accountHash = client.getAccountHash();
+		if (accountHash == -1L || loadedAccountHash == accountHash)
+		{
+			return;
+		}
+		stateService.load();
+		tcgPanel.refresh();
+		loadedAccountHash = accountHash;
+	}
+
+	private void refreshPanelOnEdt()
+	{
+		SwingUtilities.invokeLater(tcgPanel::refresh);
+	}
+
+	private BufferedImage buildPanelIcon()
+	{
+		return ImageUtil.loadImageResource(CorTcgPlugin.class, "/com/cortcg/images/sidebar.png");
 	}
 
 	@Provides

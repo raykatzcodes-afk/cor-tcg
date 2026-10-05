@@ -1,0 +1,18 @@
+{
+  "version": "placeholder-1",
+  "cards": [
+    { "id": 1, "name": "Opal Recruit", "category": ["CoR", "Gem League"], "tierLabel": "Common", "score": 10, "examine": "Fresh to the clan. Placeholder card." },
+    { "id": 2, "name": "Sapphire Scout", "category": ["CoR", "Gem League"], "tierLabel": "Common", "score": 12, "examine": "Placeholder card." },
+    { "id": 3, "name": "Emerald Skiller", "category": ["CoR", "Gem League"], "tierLabel": "Common", "score": 14, "examine": "Placeholder card." },
+    { "id": 4, "name": "Clan Chat Gz", "category": ["CoR"], "tierLabel": "Common", "score": 8, "examine": "Gz! Placeholder card." },
+    { "id": 5, "name": "Ruby Raider", "category": ["CoR", "Gem League"], "tierLabel": "Uncommon", "score": 30, "examine": "Placeholder card." },
+    { "id": 6, "name": "Diamond Duelist", "category": ["CoR", "Gem League"], "tierLabel": "Uncommon", "score": 35, "examine": "Placeholder card." },
+    { "id": 7, "name": "Clan Event Host", "category": ["CoR"], "tierLabel": "Uncommon", "score": 40, "examine": "Placeholder card." },
+    { "id": 8, "name": "Dragonstone Slayer", "category": ["CoR", "Gem League"], "tierLabel": "Rare", "score": 90, "examine": "Placeholder card." },
+    { "id": 9, "name": "Weekly Gz King", "category": ["CoR"], "tierLabel": "Rare", "score": 100, "examine": "Most gz given this week. Placeholder card." },
+    { "id": 10, "name": "Onyx Champion", "category": ["CoR", "Gem League"], "tierLabel": "Epic", "score": 250, "examine": "Placeholder card." },
+    { "id": 11, "name": "Zenyte Legend", "category": ["CoR", "Gem League"], "tierLabel": "Legendary", "score": 600, "examine": "Top of the Gem League. Placeholder card." },
+    { "id": 12, "name": "Clan Deputy", "category": ["CoR", "Staff"], "tierLabel": "Mythic", "score": 1500, "examine": "Placeholder card." },
+    { "id": 13, "name": "Clan Owner", "category": ["CoR", "Staff"], "tierLabel": "Godly", "score": 5000, "examine": "Placeholder card." }
+  ]
+}
