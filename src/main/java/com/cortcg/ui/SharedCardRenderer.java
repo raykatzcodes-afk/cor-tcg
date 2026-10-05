@@ -156,7 +156,7 @@ public final class SharedCardRenderer
 	 * {@link CardFaceDrawRequest#isFullArt()}, then wear filter/overlay if the request carries a
 	 * {@link WearFx}. Called by {@link CardFaceCache} on a cache miss.
 	 */
-	static BufferedImage renderFace(int w, int h, CardFaceDrawRequest req)
+	public static BufferedImage renderFace(int w, int h, CardFaceDrawRequest req)
 	{
 		BufferedImage face = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
 		Geometry geo = new Geometry(w, h);

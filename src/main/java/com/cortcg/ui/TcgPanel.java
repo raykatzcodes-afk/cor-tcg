@@ -14,6 +14,7 @@ import com.cortcg.state.CollectionState;
 import com.cortcg.state.TcgState;
 import com.cortcg.state.TcgStateService;
 import com.cortcg.ui.account.SidebarNoticeView;
+import com.cortcg.ui.art.ArtCaptureControls;
 import com.cortcg.ui.collection.CollectionListModel;
 import com.cortcg.ui.collection.CollectionTab;
 import com.cortcg.ui.layout.PackCloseSnapshot;
@@ -149,6 +150,7 @@ public class TcgPanel extends PluginPanel implements SidebarRefresh
 	private final CollectionTab collectionTab;
 	private final ShopTab shopTab;
 	private final SidebarNoticeView sidebarNoticeView;
+	private final ArtCaptureControls artCaptureControls;
 /** Wires collaborators, builds the full Swing component tree (title, tabs, footer), and installs the resize/visibility listener. */
 	@Inject
 	public TcgPanel(
@@ -162,10 +164,12 @@ public class TcgPanel extends PluginPanel implements SidebarRefresh
 		CorTcgConfig config,
 		Client client,
 		CorSession cloudSessionService,
-		ScheduledExecutorService scheduler)
+		ScheduledExecutorService scheduler,
+		ArtCaptureControls artCaptureControls)
 	{
 		super(false);
 		this.stateService = stateService;
+		this.artCaptureControls = artCaptureControls;
 		this.cardDatabase = cardDatabase;
 		this.packRevealService = packRevealService;
 		this.client = client;
@@ -551,6 +555,8 @@ public class TcgPanel extends PluginPanel implements SidebarRefresh
 		albumFooterWrap.setOpaque(false);
 		SidebarLayout.clampPanelWidth(albumFooterWrap);
 		footerPanel.add(albumFooterWrap);
+		artCaptureControls.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+		footerPanel.add(artCaptureControls);
 
 		updateFooterVisibility();
 	}
@@ -798,12 +804,14 @@ public class TcgPanel extends PluginPanel implements SidebarRefresh
 			&& !cloudSessionService.isAccountLocked();
 	}
 /**
-	 * The footer will hold the CoR profile link once the clan server is connected; until then it
-	 * stays hidden.
+	 * The footer holds the card art controls (and, once the clan server is connected, the CoR profile
+	 * link). Shown while logged in to a normal world.
 	 */
 	private void updateFooterVisibility()
 	{
-		footerPanel.setVisible(false);
+		boolean show = isClientInGameWorld() && !footerHiddenForBlockingState();
+		footerPanel.setVisible(show);
+		albumFooterWrap.setVisible(false);
 	}
 /** Applies enabled/active styling (colors, border, cursor, tooltip) to a single tab button. */
 	private void applyTabStyle(JButton button, Tab tab)

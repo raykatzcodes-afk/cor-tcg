@@ -1,5 +1,8 @@
 package com.cortcg;
 
+import com.cortcg.art.ArtCaptureOverlay;
+import com.cortcg.art.ArtCaptureService;
+import com.cortcg.art.ArtSubmissionStore;
 import com.cortcg.catalog.CardCatalogService;
 import com.cortcg.catalog.CardDatabase;
 import com.cortcg.catalog.PackCatalogService;
@@ -17,6 +20,7 @@ import com.cortcg.ui.TcgPanel;
 import com.cortcg.util.TcgPluginGameMessages;
 import com.google.inject.Provides;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +57,7 @@ import net.runelite.client.util.ImageUtil;
 @Slf4j
 @PluginDescriptor(
 	name = "CoR TCG",
+	internalName = "cor-tcg",
 	description = "Collect the CoR clan's own trading cards",
 	tags = {"tcg", "cards", "collection", "packs", "clan", "cor"}
 )
@@ -91,6 +96,12 @@ public class CorTcgPlugin extends Plugin
 	@Inject
 	private TcgDevCommands devCommands;
 	@Inject
+	private ArtCaptureService artCaptureService;
+	@Inject
+	private ArtCaptureOverlay artCaptureOverlay;
+	@Inject
+	private ArtSubmissionStore artSubmissionStore;
+	@Inject
 	private TcgPanel tcgPanel;
 	@Inject
 	private OverlayManager overlayManager;
@@ -112,6 +123,14 @@ public class CorTcgPlugin extends Plugin
 	{
 		cardCatalogService.loadBundled();
 		packCatalogService.loadBundled();
+		try
+		{
+			artSubmissionStore.setPluginDirectory(getPluginDirectory());
+		}
+		catch (IOException ex)
+		{
+			log.warn("CoR TCG: no plugin data folder; card art can't be saved", ex);
+		}
 		if (client.getAccountHash() != -1L)
 		{
 			loadStateIfLoggedIn();
@@ -127,6 +146,7 @@ public class CorTcgPlugin extends Plugin
 		clientToolbar.addNavigation(navigationButton);
 		overlayManager.add(packRevealOverlay);
 		overlayManager.add(creditsInfoboxOverlay);
+		overlayManager.add(artCaptureOverlay);
 		mouseManager.registerMouseListener(packRevealInputListener);
 		mouseManager.registerMouseWheelListener(packRevealInputListener);
 		keyManager.registerKeyListener(packRevealInputListener);
@@ -153,6 +173,8 @@ public class CorTcgPlugin extends Plugin
 		eventBus.unregister(creditsRateTracker);
 		overlayManager.remove(packRevealOverlay);
 		overlayManager.remove(creditsInfoboxOverlay);
+		overlayManager.remove(artCaptureOverlay);
+		artCaptureService.cancel();
 		mouseManager.unregisterMouseListener(packRevealInputListener);
 		mouseManager.unregisterMouseWheelListener(packRevealInputListener);
 		keyManager.unregisterKeyListener(packRevealInputListener);
@@ -195,6 +217,7 @@ public class CorTcgPlugin extends Plugin
 		GameState gs = event.getGameState();
 		if (gs == GameState.LOGIN_SCREEN)
 		{
+			artCaptureService.cancel();
 			stateService.saveFullCheckpoint(TcgSaveTrigger.LOGOUT);
 			stateService.clearInMemoryState();
 			loadedAccountHash = -1L;

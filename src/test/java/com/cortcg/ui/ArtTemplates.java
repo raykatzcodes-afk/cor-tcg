@@ -1,5 +1,7 @@
 package com.cortcg.ui;
 
+import com.cortcg.art.ArtMode;
+
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
@@ -24,11 +26,11 @@ import javax.imageio.ImageIO;
  */
 public final class ArtTemplates
 {
-	/** Foil art bands, as fractions of the card height, matching SharedCardRenderer's full-art layout. */
-	static final double TITLE_BAND_END = 0.11;
-	static final double FLAVOR_BAND_START = 0.63;
-	static final double FLAVOR_BAND_END = 0.87;
-	static final double SCORE_BAND_START = 0.91;
+	/** Foil art bands, shared with the in-game capture frame. */
+	static final double TITLE_BAND_END = ArtMode.FOIL_TITLE_END;
+	static final double FLAVOR_BAND_START = ArtMode.FOIL_FLAVOR_START;
+	static final double FLAVOR_BAND_END = ArtMode.FOIL_FLAVOR_END;
+	static final double SCORE_BAND_START = ArtMode.FOIL_SCORE_START;
 
 	private ArtTemplates()
 	{
@@ -78,8 +80,8 @@ public final class ArtTemplates
 		band(g, w, 0, (int) (h * TITLE_BAND_END), "CARD NAME COVERS THIS");
 		band(g, w, (int) (h * FLAVOR_BAND_START), (int) (h * FLAVOR_BAND_END), "FLAVOR TEXT (up to ~4 lines)");
 		band(g, w, (int) (h * SCORE_BAND_START), h, "SCORE COVERS THIS");
-		int safeTop = (int) (h * 0.15);
-		int safeBottom = (int) (h * 0.60);
+		int safeTop = (int) (h * ArtMode.FOIL_SAFE_TOP);
+		int safeBottom = (int) (h * ArtMode.FOIL_SAFE_BOTTOM);
 		g.setColor(new Color(120, 255, 160, 160));
 		g.setStroke(new BasicStroke(6, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10, new float[] {24, 16}, 0));
 		g.drawRect(60, safeTop, w - 120, safeBottom - safeTop);

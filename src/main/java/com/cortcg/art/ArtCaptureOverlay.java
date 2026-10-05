@@ -1,0 +1,103 @@
+package com.cortcg.art;
+
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.geom.Area;
+import javax.inject.Inject;
+import net.runelite.api.Client;
+import net.runelite.client.ui.FontManager;
+import net.runelite.client.ui.overlay.Overlay;
+import net.runelite.client.ui.overlay.OverlayLayer;
+import net.runelite.client.ui.overlay.OverlayPosition;
+
+/**
+ * While capturing card art: dims the screen outside the frame, outlines it, and on foil art marks the bands the
+ * card's text will cover. Hidden for the frame that is captured.
+ */
+public class ArtCaptureOverlay extends Overlay
+{
+	private static final Color DIM = new Color(0, 0, 0, 150);
+	private static final Color FRAME = new Color(212, 175, 55);
+	private static final Color TEXT_BAND = new Color(255, 80, 80, 60);
+	private static final Color SAFE = new Color(120, 255, 160, 170);
+
+	private final Client client;
+	private final ArtCaptureService captureService;
+
+	@Inject
+	ArtCaptureOverlay(Client client, ArtCaptureService captureService)
+	{
+		this.client = client;
+		this.captureService = captureService;
+		setPosition(OverlayPosition.DYNAMIC);
+		setLayer(OverlayLayer.ABOVE_WIDGETS);
+		setPriority(PRIORITY_HIGHEST);
+	}
+
+	@Override
+	public Dimension render(Graphics2D g)
+	{
+		ArtMode mode = captureService.getMode();
+		if (mode == null || !captureService.isFrameVisible())
+		{
+			return null;
+		}
+		int w = client.getCanvasWidth();
+		int h = client.getCanvasHeight();
+		Rectangle frame = CaptureFrame.toPixels(captureService.currentFrame(), w, h);
+
+		Area dim = new Area(new Rectangle(0, 0, w, h));
+		dim.subtract(new Area(frame));
+		g.setColor(DIM);
+		g.fill(dim);
+
+		if (mode == ArtMode.FOIL)
+		{
+			band(g, frame, 0, ArtMode.FOIL_TITLE_END);
+			band(g, frame, ArtMode.FOIL_FLAVOR_START, ArtMode.FOIL_FLAVOR_END);
+			band(g, frame, ArtMode.FOIL_SCORE_START, 1);
+			int top = frame.y + (int) (frame.height * ArtMode.FOIL_SAFE_TOP);
+			int bottom = frame.y + (int) (frame.height * ArtMode.FOIL_SAFE_BOTTOM);
+			g.setColor(SAFE);
+			g.setStroke(new BasicStroke(2, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10, new float[] {8, 6}, 0));
+			g.drawRect(frame.x + frame.width / 16, top, frame.width - frame.width / 8, bottom - top);
+		}
+
+		g.setColor(FRAME);
+		g.setStroke(new BasicStroke(3));
+		g.drawRect(frame.x, frame.y, frame.width, frame.height);
+
+		g.setFont(FontManager.getRunescapeBoldFont());
+		String hint = mode.label + ": line up your shot, then press Snap in the CoR TCG sidebar";
+		drawHint(g, hint, w / 2, Math.max(16, frame.y - 8));
+		if (mode == ArtMode.FOIL)
+		{
+			g.setFont(FontManager.getRunescapeSmallFont());
+			drawHint(g, "Keep faces in the green box; red bands get covered by text", w / 2,
+				Math.min(h - 4, frame.y + frame.height + 16));
+		}
+		return null;
+	}
+
+	private static void band(Graphics2D g, Rectangle frame, double from, double to)
+	{
+		int y = frame.y + (int) Math.round(frame.height * from);
+		int bottom = frame.y + (int) Math.round(frame.height * to);
+		g.setColor(TEXT_BAND);
+		g.fillRect(frame.x, y, frame.width, bottom - y);
+	}
+
+	private static void drawHint(Graphics2D g, String text, int centerX, int baseline)
+	{
+		FontMetrics fm = g.getFontMetrics();
+		int x = centerX - fm.stringWidth(text) / 2;
+		g.setColor(Color.BLACK);
+		g.drawString(text, x + 1, baseline + 1);
+		g.setColor(Color.WHITE);
+		g.drawString(text, x, baseline);
+	}
+}
