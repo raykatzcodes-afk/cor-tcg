@@ -47,7 +47,36 @@ public final class ArtTemplates
 		write(mainArt(), new File(out, "main-art-1280x720.png"));
 		write(foilArt(), new File(out, "foil-art-1000x1500.png"));
 		write(cardBack(), new File(out, "cardback-placeholder.png"));
+		write(backdrop(), new File(out, "art-backdrop-placeholder.png"));
 		System.out.println("Art templates written to " + out.getAbsolutePath());
+	}
+
+	/**
+	 * A stand-in for the CoR backdrop tiled down the sides of narrow in-game captures: dark red with gold diagonal
+	 * stripes and "CoR". Tiles seamlessly (the stripes repeat exactly across the edges).
+	 */
+	static BufferedImage backdrop()
+	{
+		int s = 256;
+		BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_RGB);
+		Graphics2D g = img.createGraphics();
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+		g.setColor(new Color(48, 14, 14));
+		g.fillRect(0, 0, s, s);
+		g.setColor(new Color(212, 175, 55, 40));
+		g.setStroke(new BasicStroke(10));
+		int step = s / 4;
+		for (int i = -s; i <= 2 * s; i += step)
+		{
+			g.drawLine(i, 0, i - s, s);
+		}
+		g.setFont(new Font(Font.SERIF, Font.BOLD, 56));
+		FontMetrics fm = g.getFontMetrics();
+		g.setColor(new Color(212, 175, 55, 90));
+		g.drawString("CoR", (s - fm.stringWidth("CoR")) / 2, s / 2 + fm.getAscent() / 3);
+		g.dispose();
+		return img;
 	}
 
 	/** The normal card's art window: everything shows, letterboxed if the shape isn't 16:9. */

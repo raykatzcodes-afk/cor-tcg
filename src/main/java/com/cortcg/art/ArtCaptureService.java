@@ -20,8 +20,12 @@ import net.runelite.client.util.ImageUtil;
 @Singleton
 public class ArtCaptureService
 {
+	/** tiled down the sides of card art captured narrower than the card; replace the file to change it */
+	static final String BACKDROP_RESOURCE = "/com/cortcg/images/art-backdrop.png";
+
 	private final Client client;
 	private final DrawManager drawManager;
+	private BufferedImage backdrop;
 	/** what is being framed, or null when not capturing */
 	private volatile ArtMode mode;
 	/** set while a snap waits for a frame without the overlay */
@@ -102,7 +106,7 @@ public class ArtCaptureService
 		// the next frame may already be drawn with the overlay on it, so use the one after
 		drawManager.requestNextFrameListener(first -> drawManager.requestNextFrameListener(second ->
 		{
-			BufferedImage art = crop(ImageUtil.bufferedImageFromImage(second), frame, m);
+			BufferedImage art = crop(ImageUtil.bufferedImageFromImage(second), frame, m, backdrop());
 			mode = null;
 			snapping = false;
 			changed();
@@ -110,18 +114,75 @@ public class ArtCaptureService
 		}));
 	}
 
-	/** {@code frame} (fractions) cut out of {@code screen} and shrunk to {@code mode}'s maximum size if bigger. */
-	static BufferedImage crop(BufferedImage screen, Rectangle2D.Double frame, ArtMode mode)
+	/**
+	 * Card art from {@code frame} (fractions) of {@code screen}: the full card shape at the capture's height (shrunk to
+	 * {@code mode}'s maximum), the capture in the middle, and {@code backdrop} tiled down the sides when the capture
+	 * is narrower than the card.
+	 */
+	static BufferedImage crop(BufferedImage screen, Rectangle2D.Double frame, ArtMode mode, BufferedImage backdrop)
 	{
 		Rectangle px = CaptureFrame.toPixels(frame, screen.getWidth(), screen.getHeight());
-		int[] size = CaptureFrame.savedSize(mode, Math.max(1, px.width), Math.max(1, px.height));
-		BufferedImage out = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+		int srcW = Math.max(1, px.width);
+		int srcH = Math.max(1, px.height);
+		int[] size = CaptureFrame.savedSize(mode, srcH);
+		int outW = size[0];
+		int outH = size[1];
+		BufferedImage out = new BufferedImage(outW, outH, BufferedImage.TYPE_INT_RGB);
 		Graphics2D g = out.createGraphics();
 		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
 		g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-		g.drawImage(screen, 0, 0, size[0], size[1], px.x, px.y, px.x + px.width, px.y + px.height, null);
+
+		int shotW = (int) Math.round(srcW * outH / (double) srcH);
+		if (shotW < outW)
+		{
+			tile(g, backdrop, outW, outH);
+		}
+		// a capture a hair wider than the card (rounding) is trimmed evenly off both sides
+		int trim = Math.max(0, (int) Math.round((shotW - outW) * srcH / (double) outH / 2));
+		int drawW = Math.min(shotW, outW);
+		int x = (outW - drawW) / 2;
+		g.drawImage(screen, x, 0, x + drawW, outH, px.x + trim, px.y, px.x + srcW - trim, px.y + srcH, null);
 		g.dispose();
 		return out;
+	}
+
+	/** Covers the image with {@code backdrop}, tiles sized to a third of its height; dark grey if there's no backdrop. */
+	private static void tile(Graphics2D g, BufferedImage backdrop, int w, int h)
+	{
+		if (backdrop == null)
+		{
+			g.setColor(new java.awt.Color(30, 24, 24));
+			g.fillRect(0, 0, w, h);
+			return;
+		}
+		int tile = Math.max(16, h / 3);
+		int tileW = Math.max(1, tile * backdrop.getWidth() / Math.max(1, backdrop.getHeight()));
+		for (int y = 0; y < h; y += tile)
+		{
+			for (int x = 0; x < w; x += tileW)
+			{
+				g.drawImage(backdrop, x, y, tileW, tile, null);
+			}
+		}
+	}
+
+	/** The CoR backdrop texture for the sides of narrow captures; null if it's missing. */
+	private BufferedImage backdrop()
+	{
+		BufferedImage b = backdrop;
+		if (b == null)
+		{
+			try
+			{
+				b = ImageUtil.loadImageResource(ArtCaptureService.class, BACKDROP_RESOURCE);
+			}
+			catch (RuntimeException ex)
+			{
+				b = null;
+			}
+			backdrop = b;
+		}
+		return b;
 	}
 
 	private void changed()

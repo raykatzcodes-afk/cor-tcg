@@ -25,6 +25,7 @@ public class ArtCaptureOverlay extends Overlay
 	private static final Color TEXT_BAND = new Color(255, 80, 80, 60);
 	private static final Color SAFE = new Color(120, 255, 160, 170);
 	private static final int HANDLE_PX = 8;
+	private static final Color SIDE_FILL = new Color(120, 30, 30, 110);
 
 	private final Client client;
 	private final ArtCaptureService captureService;
@@ -72,9 +73,10 @@ public class ArtCaptureOverlay extends Overlay
 		g.setStroke(new BasicStroke(3));
 		g.drawRect(frame.x, frame.y, frame.width, frame.height);
 		drawHandles(g, frame);
+		drawCardExtent(g, frame, mode);
 
 		g.setFont(FontManager.getRunescapeBoldFont());
-		String hint = mode.label + ": drag the edges to resize, drag inside to move, then Snap in the sidebar";
+		String hint = mode.label + ": drag the sides to narrow, corners to resize, inside to move, then Snap in the sidebar";
 		drawHint(g, hint, w / 2, Math.max(16, frame.y - 8));
 		if (mode == ArtMode.FOIL)
 		{
@@ -83,6 +85,33 @@ public class ArtCaptureOverlay extends Overlay
 				Math.min(h - 4, frame.y + frame.height + 16));
 		}
 		return null;
+	}
+
+	/** When the frame is narrower than the card, a dashed outline of the whole card: the sides get the CoR backdrop. */
+	private static void drawCardExtent(Graphics2D g, Rectangle frame, ArtMode mode)
+	{
+		int cardW = (int) Math.round(frame.height * mode.aspect());
+		if (frame.width >= cardW - 1)
+		{
+			return;
+		}
+		int x = frame.x + frame.width / 2 - cardW / 2;
+		g.setColor(SIDE_FILL);
+		g.fillRect(x, frame.y, frame.x - x, frame.height);
+		g.fillRect(frame.x + frame.width, frame.y, x + cardW - frame.x - frame.width, frame.height);
+		g.setColor(FRAME);
+		g.setStroke(new BasicStroke(2, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10, new float[] {6, 6}, 0));
+		g.drawRect(x, frame.y, cardW, frame.height);
+		g.setFont(FontManager.getRunescapeSmallFont());
+		FontMetrics fm = g.getFontMetrics();
+		String text = "CoR backdrop";
+		int sideW = frame.x - x;
+		if (sideW > fm.stringWidth(text) + 4)
+		{
+			g.setColor(Color.WHITE);
+			g.drawString(text, x + (sideW - fm.stringWidth(text)) / 2, frame.y + frame.height / 2);
+			g.drawString(text, frame.x + frame.width + (sideW - fm.stringWidth(text)) / 2, frame.y + frame.height / 2);
+		}
 	}
 
 	/** Small squares on the corners and edge middles, where the frame can be grabbed to resize it. */

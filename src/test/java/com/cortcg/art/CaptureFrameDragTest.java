@@ -37,20 +37,46 @@ public class CaptureFrameDragTest
 	}
 
 	@Test
-	public void draggingAnEdgeKeepsTheShapeAndTheOppositeSide()
+	public void sideEdgesNarrowDownToHalfTheCardAndNoWiderThanIt()
 	{
 		Rectangle f = new Rectangle(400, 200, 640, 360);
-		Rectangle r = CaptureFrame.drag(f, Handle.E, 160, 0, MAIN, SW, SH, 320);
-		assertEquals(400, r.x);
-		assertEquals(800, r.width);
-		assertShape(r, MAIN);
-		// grows evenly up and down around the middle
-		assertEquals(f.getCenterY(), r.getCenterY(), 1);
+		Rectangle r = CaptureFrame.drag(f, Handle.E, -200, 0, MAIN, SW, SH, 320);
+		assertEquals(new Rectangle(400, 200, 440, 360), r);
+		// stops at half the card's width
+		r = CaptureFrame.drag(f, Handle.W, 5000, 0, MAIN, SW, SH, 320);
+		assertEquals(320, r.width);
+		assertEquals(f.x + f.width, r.x + r.width);
+		assertEquals(f.height, r.height);
+		// and can't go wider than the card
+		r = CaptureFrame.drag(new Rectangle(400, 200, 400, 360), Handle.E, 5000, 0, MAIN, SW, SH, 320);
+		assertEquals(640, r.width);
+	}
 
-		r = CaptureFrame.drag(f, Handle.N, 0, -90, MAIN, SW, SH, 320);
-		assertEquals(f.y + f.height, r.y + r.height);
+	@Test
+	public void topAndBottomEdgesScaleTheFrameKeepingItsShape()
+	{
+		Rectangle full = new Rectangle(400, 200, 640, 360);
+		Rectangle r = CaptureFrame.drag(full, Handle.N, 0, -90, MAIN, SW, SH, 320);
+		assertEquals(full.y + full.height, r.y + r.height);
 		assertEquals(450, r.height);
 		assertShape(r, MAIN);
+		assertEquals(full.getCenterX(), r.getCenterX(), 1);
+
+		// a narrowed frame keeps its narrow shape when scaled
+		Rectangle narrow = new Rectangle(500, 200, 320, 360);
+		r = CaptureFrame.drag(narrow, Handle.S, 0, 90, MAIN, SW, SH, 320);
+		assertEquals(450, r.height);
+		assertEquals(400, r.width);
+	}
+
+	@Test
+	public void aNarrowFrameStillMakesACardNoSmallerThanTheMinimum()
+	{
+		Rectangle narrow = new Rectangle(500, 200, 320, 360);
+		Rectangle r = CaptureFrame.drag(narrow, Handle.SE, -5000, -5000, MAIN, SW, SH, 320);
+		// card width at this height is height * 16/9; that must stay >= 320
+		assertTrue(r.height * MAIN >= 320 - 1);
+		assertEquals(narrow.width / (double) narrow.height, r.width / (double) r.height, 0.02);
 	}
 
 	@Test

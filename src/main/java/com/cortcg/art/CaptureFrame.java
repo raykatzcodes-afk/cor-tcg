@@ -13,6 +13,8 @@ public final class CaptureFrame
 	/** A new frame fills at most this share of the screen's width and height, centred; players resize it from there. */
 	static final double MAX_WIDTH_SHARE = 0.6;
 	static final double MAX_HEIGHT_SHARE = 0.6;
+	/** The side edges can narrow the frame down to this share of the card's width; the backdrop fills the rest. */
+	public static final double MIN_WIDTH_SHARE = 0.5;
 	/** How close (px) to an edge or corner a press grabs it rather than the inside. */
 	public static final int GRAB_PX = 10;
 
@@ -90,11 +92,20 @@ public final class CaptureFrame
 	}
 
 	/**
-	 * {@code start} after dragging {@code handle} by ({@code dx}, {@code dy}) px: moved, or resized with its shape kept
-	 * and the opposite side (or, for an edge, the middle of the other axis) held still. Always stays on the
-	 * {@code screenW} x {@code screenH} screen and no smaller than {@code minW} wide (unless the screen is smaller).
+	 * {@code start} after dragging {@code handle} by ({@code dx}, {@code dy}) px:
+	 * <ul>
+	 * <li>inside: moved</li>
+	 * <li>left or right edge: narrowed or widened, between {@link #MIN_WIDTH_SHARE} of the card's width (at the
+	 * frame's height) and the full card width; the height stays, the sides of the card get the backdrop</li>
+	 * <li>top or bottom edge, or a corner: scaled with its current shape kept</li>
+	 * </ul>
+	 * The opposite side (or, for an edge, the middle of the other axis) is held still. Always stays on the
+	 * {@code screenW} x {@code screenH} screen, and the card it makes is no smaller than {@code minCardW} wide
+	 * (unless the screen is smaller).
+	 * @param aspect the card art's shape (width / height)
 	 */
-	public static Rectangle drag(Rectangle start, Handle handle, int dx, int dy, double aspect, int screenW, int screenH, int minW)
+	public static Rectangle drag(Rectangle start, Handle handle, int dx, int dy, double aspect, int screenW, int screenH,
+		int minCardW)
 	{
 		if (handle == Handle.MOVE)
 		{
@@ -102,7 +113,32 @@ public final class CaptureFrame
 			int y = clamp(start.y + dy, 0, Math.max(0, screenH - start.height));
 			return new Rectangle(x, y, start.width, start.height);
 		}
+		if (handle.dy == 0)
+		{
+			return narrow(start, handle, dx, aspect, screenW);
+		}
+		double shape = start.width / (double) Math.max(1, start.height);
+		return scale(start, handle, dx, dy, shape, screenW, screenH, minCardW * shape / aspect);
+	}
 
+	/** The frame's width moved by a side edge, kept between half and all of the card's width. */
+	private static Rectangle narrow(Rectangle start, Handle handle, int dx, double aspect, int screenW)
+	{
+		double cardW = start.height * aspect;
+		int anchor = handle.dx > 0 ? start.x : start.x + start.width;
+		double room = handle.dx > 0 ? screenW - anchor : anchor;
+		double w = start.width + handle.dx * dx;
+		w = Math.min(Math.min(w, cardW), room);
+		w = Math.max(w, Math.min(Math.ceil(cardW * MIN_WIDTH_SHARE), room));
+		int width = (int) Math.round(w);
+		int x = handle.dx > 0 ? anchor : anchor - width;
+		return new Rectangle(x, start.y, width, start.height);
+	}
+
+	/** The frame scaled by a top/bottom edge or a corner, keeping {@code shape} (width / height). */
+	private static Rectangle scale(Rectangle start, Handle handle, int dx, int dy, double aspect, int screenW, int screenH,
+		double minW)
+	{
 		// the point that stays put while resizing
 		double ax = handle.dx > 0 ? start.x : handle.dx < 0 ? start.x + start.width : start.getCenterX();
 		double ay = handle.dy > 0 ? start.y : handle.dy < 0 ? start.y + start.height : start.getCenterY();
@@ -177,11 +213,14 @@ public final class CaptureFrame
 		return new Rectangle(x, y, right - x, bottom - y);
 	}
 
-	/** The size to save a {@code w} x {@code h} capture at: its own size, shrunk to fit {@code mode}'s maximum. */
-	public static int[] savedSize(ArtMode mode, int w, int h)
+	/**
+	 * The size of the card art saved from a capture {@code h} px tall: the full card shape at the capture's own
+	 * height, shrunk to fit {@code mode}'s maximum. A narrower capture sits in the middle of it.
+	 */
+	public static int[] savedSize(ArtMode mode, int h)
 	{
-		double scale = Math.min(1.0, Math.min(mode.maxWidth / (double) w, mode.maxHeight / (double) h));
-		return new int[] {Math.max(1, (int) Math.round(w * scale)), Math.max(1, (int) Math.round(h * scale))};
+		double outH = Math.min(h, Math.min(mode.maxHeight, mode.maxWidth / mode.aspect()));
+		return new int[] {Math.max(1, (int) Math.round(outH * mode.aspect())), Math.max(1, (int) Math.round(outH))};
 	}
 
 	private static int clamp(int v, int lo, int hi)

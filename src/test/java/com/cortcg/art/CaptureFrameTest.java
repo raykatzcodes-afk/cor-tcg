@@ -47,7 +47,7 @@ public class CaptureFrameTest
 		g.fillRect(px.x, px.y, px.width, px.height);
 		g.dispose();
 
-		BufferedImage art = ArtCaptureService.crop(screen, frame, ArtMode.FOIL);
+		BufferedImage art = ArtCaptureService.crop(screen, frame, ArtMode.FOIL, null);
 		assertEquals(ArtMode.FOIL.aspect(), art.getWidth() / (double) art.getHeight(), 0.01);
 		for (int[] p : new int[][] {{0, 0}, {art.getWidth() - 1, art.getHeight() - 1}, {art.getWidth() / 2, art.getHeight() / 2}})
 		{
@@ -58,9 +58,35 @@ public class CaptureFrameTest
 	@Test
 	public void bigCapturesShrinkToTheMaximumAndSmallOnesKeepTheirSize()
 	{
-		assertArrayEquals(new int[] {1280, 720}, CaptureFrame.savedSize(ArtMode.MAIN, 2560, 1440));
-		assertArrayEquals(new int[] {640, 360}, CaptureFrame.savedSize(ArtMode.MAIN, 640, 360));
-		assertArrayEquals(new int[] {1000, 1500}, CaptureFrame.savedSize(ArtMode.FOIL, 1400, 2100));
+		assertArrayEquals(new int[] {1280, 720}, CaptureFrame.savedSize(ArtMode.MAIN, 1440));
+		assertArrayEquals(new int[] {640, 360}, CaptureFrame.savedSize(ArtMode.MAIN, 360));
+		assertArrayEquals(new int[] {1000, 1500}, CaptureFrame.savedSize(ArtMode.FOIL, 2100));
+	}
+
+	@Test
+	public void aNarrowCaptureSitsMiddleOfAFullCardWithTheBackdropDownTheSides()
+	{
+		// a green screen; the frame is half the card's width
+		BufferedImage screen = new BufferedImage(1600, 900, BufferedImage.TYPE_INT_RGB);
+		Graphics2D g = screen.createGraphics();
+		g.setColor(Color.GREEN);
+		g.fillRect(0, 0, 1600, 900);
+		g.dispose();
+		Rectangle2D.Double frame = CaptureFrame.toFractions(new Rectangle(500, 200, 320, 360), 1600, 900);
+		BufferedImage backdrop = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+		Graphics2D b = backdrop.createGraphics();
+		b.setColor(Color.MAGENTA);
+		b.fillRect(0, 0, 8, 8);
+		b.dispose();
+
+		BufferedImage art = ArtCaptureService.crop(screen, frame, ArtMode.MAIN, backdrop);
+		// full 16:9 card art at the capture's height
+		assertEquals(640, art.getWidth());
+		assertEquals(360, art.getHeight());
+		assertEquals(Color.MAGENTA.getRGB(), art.getRGB(5, 180));
+		assertEquals(Color.MAGENTA.getRGB(), art.getRGB(634, 180));
+		assertEquals(Color.GREEN.getRGB(), art.getRGB(320, 180));
+		assertEquals(Color.GREEN.getRGB(), art.getRGB(170, 10));
 	}
 
 	@Test
