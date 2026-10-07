@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.inject.Inject;
@@ -12,8 +13,8 @@ import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * The CoR booster packs for sale, loaded from {@value #RESOURCE} bundled with the plugin. Once the CoR clan
- * server sells packs, it will be fetched from there.
+ * The CoR booster packs for sale. Starts from {@value #RESOURCE} bundled with the plugin, which is replaced by
+ * the CoR clan server's pack list once that has been fetched (see {@code CorCatalogSync}).
  */
 @Slf4j
 @Singleton
@@ -50,6 +51,29 @@ public class PackCatalogService
 	public void loadBundled()
 	{
 		cache.set(read(gson));
+		notifyChanged();
+	}
+
+	/** Loads the CoR clan server's pack list and pack size. */
+	public void applyServer(String version, int packSize, List<BoosterPackDefinition> packs)
+	{
+		List<BoosterPackDefinition> listed = new ArrayList<>();
+		if (packs != null)
+		{
+			for (BoosterPackDefinition pack : packs)
+			{
+				if (pack != null)
+				{
+					listed.add(pack);
+				}
+			}
+		}
+		cache.set(new PackCatalogCache(version, packSize, listed, true));
+		notifyChanged();
+	}
+
+	private void notifyChanged()
+	{
 		Runnable listener = changeListener.get();
 		if (listener != null)
 		{

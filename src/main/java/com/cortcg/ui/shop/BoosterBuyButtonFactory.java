@@ -65,7 +65,7 @@ final class BoosterBuyButtonFactory
 			packIconGray = null;
 		}
 
-		content.add(shopBoosterTextLabel(NumberFormatting.format(price) + " credits"));
+		content.add(shopBoosterTextLabel(NumberFormatting.format(price) + " points"));
 
 		content.add(new ShopPackProgressBar(ShopPackProgressBar.WIDTH_PX, progressOwn, progressFoilOwn, progressTotal));
 		content.add(shopBoosterTextLabel(NumberFormatting.format(progressOwn) + " / " + NumberFormatting.format(progressTotal)));

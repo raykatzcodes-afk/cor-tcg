@@ -17,6 +17,9 @@ import net.runelite.client.config.ConfigSection;
 public interface CorTcgConfig extends Config
 {
 	String GROUP = "cortcg";
+	String SERVER_SYNC_KEY = "serverSync";
+	/** The setting's name, as the sidebar quotes it when telling the player what to turn on. */
+	String SERVER_SYNC_NAME = "Connect to the CoR clan server";
 
 	@ConfigSection(
 		name = "General",
@@ -24,6 +27,25 @@ public interface CorTcgConfig extends Config
 		position = 0
 	)
 	String generalSection = "general";
+
+	/**
+	 * Opt-in: points, cards and pack opening live on the CoR clan server, and the catalog is fetched from it.
+	 * While this is off nothing is sent and nothing can be earned or spent.
+	 */
+	@ConfigItem(
+		keyName = SERVER_SYNC_KEY,
+		name = SERVER_SYNC_NAME,
+		description = "Keeps your points and cards on the CoR clan server and opens packs there."
+			+ " Sends your character name, RuneLite account hash and clan name.",
+		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers"
+			+ "\n\nIt also sends your character name, RuneLite account hash and clan name to the CoR clan server.",
+		section = generalSection,
+		position = 0
+	)
+	default boolean serverSync()
+	{
+		return false;
+	}
 
 	@ConfigSection(
 		name = "Points",

@@ -85,6 +85,9 @@ import net.runelite.client.ui.PluginPanel;
 public class TcgPanel extends PluginPanel implements SidebarRefresh
 {
 	private static final int MAIN_PANEL_INSET = SidebarLayout.MAIN_PANEL_INSET;
+	private static final Color SESSION_NOTICE_COLOR = new Color(0xE8C458);
+	/** same wrap width as the full-sidebar notices */
+	private static final int SESSION_NOTICE_WIDTH = 180;
 /** The four sidebar tabs, in display order, each carrying its button label. */
 	private enum Tab
 	{
@@ -129,6 +132,10 @@ public class TcgPanel extends PluginPanel implements SidebarRefresh
 	private final JPanel titlePanel;
 	private JPanel titleTabWrapper;
 	private final JComponent cloudStatusIndicator;
+	/** One line under the title saying why points and packs are unavailable (e.g. the server setting is off). */
+	private final JPanel sessionNoticeWrap = new JPanel(new BorderLayout(0, 0));
+	private final JLabel sessionNoticeLabel = new JLabel();
+	private String shownSessionNotice;
 	private final JButton welcomeTabButton = new JButton(Tab.WELCOME.label);
 	private final JButton overviewTabButton = new JButton(Tab.OVERVIEW.label);
 	private final JButton collectionTabButton = new JButton(Tab.COLLECTION.label);
@@ -675,7 +682,16 @@ public class TcgPanel extends PluginPanel implements SidebarRefresh
 		tabStrip.add(tabButtons, BorderLayout.CENTER);
 		tabStrip.add(rightWing, BorderLayout.EAST);
 
+		sessionNoticeWrap.setOpaque(false);
+		sessionNoticeWrap.setBorder(new EmptyBorder(4, 2, 2, 2));
+		sessionNoticeLabel.setForeground(SESSION_NOTICE_COLOR);
+		sessionNoticeLabel.setFont(FontManager.getRunescapeSmallFont());
+		sessionNoticeLabel.setHorizontalAlignment(SwingConstants.CENTER);
+		sessionNoticeWrap.add(sessionNoticeLabel, BorderLayout.CENTER);
+		sessionNoticeWrap.setVisible(false);
+
 		title.add(titleRow);
+		title.add(sessionNoticeWrap);
 		title.add(tabStrip);
 		titleTabWrapper = tabStrip;
 		updateCloudStatusIndicator();
@@ -717,6 +733,7 @@ public class TcgPanel extends PluginPanel implements SidebarRefresh
 	public void updateCloudStatusIndicator()
 	{
 		SidebarChrome.updateCloudStatusIndicator(cloudStatusIndicator, cloudSessionService, stateService);
+		updateSessionNotice();
 
 		Container parent = cloudStatusIndicator.getParent();
 		if (parent != null)
@@ -734,6 +751,28 @@ public class TcgPanel extends PluginPanel implements SidebarRefresh
 		cloudStatusIndicator.repaint();
 		updateManageAccountState();
 		updateFooterVisibility();
+	}
+/** Shows or hides the line under the title that says why points and packs are unavailable. */
+	private void updateSessionNotice()
+	{
+		String notice = cloudSessionService.getSidebarNotice();
+		if (java.util.Objects.equals(notice, shownSessionNotice))
+		{
+			return;
+		}
+		shownSessionNotice = notice;
+		if (notice == null)
+		{
+			sessionNoticeWrap.setVisible(false);
+		}
+		else
+		{
+			sessionNoticeLabel.setText("<html><div style='text-align:center;width:" + SESSION_NOTICE_WIDTH + "px'>"
+				+ notice + "</div></html>");
+			sessionNoticeWrap.setVisible(true);
+		}
+		sessionNoticeWrap.revalidate();
+		sessionNoticeWrap.repaint();
 	}
 /** Best-effort footer content width for wrapping the create-profile prompt: footer width if laid out, else derived from the panel width. */
 	private int footerContentWidth()

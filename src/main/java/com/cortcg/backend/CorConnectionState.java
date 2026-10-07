@@ -3,7 +3,7 @@ package com.cortcg.backend;
 /** Connection to the CoR clan server, for the sidebar's status line. */
 public enum CorConnectionState
 {
-	/** not connected (offline mode, or not logged in) */
+	/** not connected (the server setting is off, not logged in, or not in a clan) */
 	DISCONNECTED,
 	/** connecting */
 	CONNECTING,

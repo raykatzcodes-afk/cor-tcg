@@ -4,6 +4,7 @@ import com.cortcg.art.ArtCaptureOverlay;
 import com.cortcg.art.ArtCaptureService;
 import com.cortcg.art.ArtFrameMouseListener;
 import com.cortcg.art.ArtSubmissionStore;
+import com.cortcg.backend.CorSyncService;
 import com.cortcg.catalog.CardCatalogService;
 import com.cortcg.catalog.CardDatabase;
 import com.cortcg.catalog.PackCatalogService;
@@ -26,6 +27,8 @@ import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.clan.ClanID;
+import net.runelite.api.events.ClanChannelChanged;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.callback.ClientThread;
@@ -48,8 +51,8 @@ import net.runelite.client.util.ImageUtil;
 
 /**
  * CoR TCG: collect the CoR clan's own trading cards. Wires up the sidebar panel, the pack-opening overlay and
- * the card and pack catalogs, and saves your collection per account. Points and packs will belong to your CoR
- * profile on the clan server; until it has TCG endpoints, everything is kept on this computer.
+ * the card and pack catalogs. Points, cards and pack opening belong to your CoR profile on the clan server
+ * (opt-in, see {@link CorTcgConfig#serverSync()}); this computer only keeps the last copy the server sent.
  * <p>
  * The card framework and interface are adapted from OSRS TCG by Az (see README).
  */
@@ -92,6 +95,8 @@ public class CorTcgPlugin extends Plugin
 	private CreditsInfoboxMenuHandler creditsInfoboxMenuHandler;
 	@Inject
 	private CreditsRateTracker creditsRateTracker;
+	@Inject
+	private CorSyncService syncService;
 	@Inject
 	private ArtCaptureService artCaptureService;
 	@Inject
@@ -156,11 +161,13 @@ public class CorTcgPlugin extends Plugin
 		tcgPanel.start();
 		tcgPanel.refresh();
 		TcgPluginGameMessages.setPrefixColor(config.chatPrefixColor());
+		syncService.start();
 	}
 
 	@Override
 	protected void shutDown()
 	{
+		syncService.stop();
 		if (!stateService.saveFullCheckpoint(TcgSaveTrigger.PLUGIN_UNLOAD))
 		{
 			log.warn("CoR TCG failed to save your collection on plugin unload");
@@ -222,12 +229,24 @@ public class CorTcgPlugin extends Plugin
 			stateService.saveFullCheckpoint(TcgSaveTrigger.LOGOUT);
 			stateService.clearInMemoryState();
 			loadedAccountHash = -1L;
+			syncService.onLoggedOut();
 		}
 		else if (gs == GameState.LOGGED_IN)
 		{
 			loadStateIfLoggedIn();
+			syncService.poke();
 		}
 		tcgPanel.refresh();
+	}
+
+	/** The clan loads a moment after login; the server needs its name before it will answer. */
+	@Subscribe
+	public void onClanChannelChanged(ClanChannelChanged event)
+	{
+		if (event.getClanId() == ClanID.CLAN)
+		{
+			syncService.poke();
+		}
 	}
 
 	@Subscribe
@@ -240,9 +259,17 @@ public class CorTcgPlugin extends Plugin
 	@Subscribe
 	public void onConfigChanged(ConfigChanged event)
 	{
-		if (CorTcgConfig.GROUP.equals(event.getGroup()) && "chatPrefixColor".equals(event.getKey()))
+		if (!CorTcgConfig.GROUP.equals(event.getGroup()))
+		{
+			return;
+		}
+		if ("chatPrefixColor".equals(event.getKey()))
 		{
 			TcgPluginGameMessages.setPrefixColor(config.chatPrefixColor());
+		}
+		else if (CorTcgConfig.SERVER_SYNC_KEY.equals(event.getKey()))
+		{
+			syncService.onSettingChanged();
 		}
 	}
 
@@ -252,7 +279,7 @@ public class CorTcgPlugin extends Plugin
 		creditsInfoboxMenuHandler.onOverlayMenuClicked(event);
 	}
 
-	/** Loads the saved collection for the logged-in account, once per login. */
+	/** Loads the last copy of the logged-in account's collection the server sent, once per login. */
 	private void loadStateIfLoggedIn()
 	{
 		long accountHash = client.getAccountHash();

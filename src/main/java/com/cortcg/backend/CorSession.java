@@ -1,13 +1,14 @@
 package com.cortcg.backend;
 
+import com.cortcg.CorTcgConfig;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 
 /**
- * The player's link to their CoR profile, where their points and cards live. Until the CoR clan server
- * has TCG endpoints this runs offline: points and cards are kept on this computer ({@link LocalPackOpener}).
+ * The player's link to their CoR profile on the clan server, where their points and cards live. Holds what
+ * {@link CorSyncService} last found out; the setting, the login and the world type are checked live.
  */
 @Singleton
 public class CorSession
@@ -17,23 +18,55 @@ public class CorSession
 	public static final String ACCOUNT_QUARANTINED_STATUS = "Profile on hold. Ask CoR staff.";
 
 	private final Client client;
+	private final CorTcgConfig config;
 	private final RestrictedWorldGuard restrictedWorldGuard;
+	private volatile CorStatus serverStatus = CorStatus.WAITING;
+	private volatile CorReporter reporter;
 
 	@Inject
-	CorSession(Client client, RestrictedWorldGuard restrictedWorldGuard)
+	CorSession(Client client, CorTcgConfig config, RestrictedWorldGuard restrictedWorldGuard)
 	{
 		this.client = client;
+		this.config = config;
 		this.restrictedWorldGuard = restrictedWorldGuard;
+	}
+
+	public CorStatus getStatus()
+	{
+		return CorStatus.resolve(isServerSyncEnabled(), !isRunescapeLoginRequired(), isRestrictedWorld(), serverStatus);
 	}
 
 	public CorConnectionState getConnectionState()
 	{
-		return CorConnectionState.DISCONNECTED;
+		return getStatus().getConnectionState();
 	}
 
 	public String getStatusMessage()
 	{
-		return isRunescapeLoginRequired() ? "Log in to open packs" : "Offline mode: cards are kept on this computer";
+		return getStatus().getMessage();
+	}
+
+	/** The line to show across the sidebar, or null when there is nothing the player needs to do or know. */
+	public String getSidebarNotice()
+	{
+		CorStatus status = getStatus();
+		switch (status)
+		{
+			case CONNECTED:
+			case WAITING:
+			// these two replace the whole sidebar with their own notice
+			case BANNED:
+			case RESTRICTED_WORLD:
+				return null;
+			default:
+				return status.getMessage();
+		}
+	}
+
+	/** Whether the player turned on the setting that lets the plugin talk to the clan server. */
+	public boolean isServerSyncEnabled()
+	{
+		return config.serverSync();
 	}
 
 	public boolean isRunescapeLoginRequired()
@@ -44,7 +77,7 @@ public class CorSession
 	/** Whether packs can be opened right now. */
 	public boolean isSessionActive()
 	{
-		return !isRunescapeLoginRequired() && !isRestrictedWorld();
+		return getStatus() == CorStatus.CONNECTED && reporter != null;
 	}
 
 	/** Seasonal and other special worlds don't earn or spend points. */
@@ -53,12 +86,13 @@ public class CorSession
 		return restrictedWorldGuard.isRestricted();
 	}
 
-	/** Offline mode has no profile to create, so there is nothing to consent to yet. */
+	/** Until the player turns the setting on, nothing is sent to the clan server and no profile exists. */
 	public boolean needsCloudConsent()
 	{
-		return false;
+		return !isServerSyncEnabled();
 	}
 
+	/** The server has one kind of lock ({@code 403 banned}: staff put the profile on hold), shown as "on hold". */
 	public boolean isAccountBanned()
 	{
 		return false;
@@ -66,11 +100,31 @@ public class CorSession
 
 	public boolean isAccountLocked()
 	{
-		return false;
+		return getStatus() == CorStatus.BANNED;
 	}
 
 	public boolean canOpenAccountPanel()
 	{
 		return false;
+	}
+
+	/** Who requests are sent as, read on the client thread by the last sync. Null until the name and clan are known. */
+	public CorReporter getReporter()
+	{
+		return reporter;
+	}
+
+	void setReporter(CorReporter reporter)
+	{
+		this.reporter = reporter;
+	}
+
+	/** @return whether the status changed */
+	boolean setServerStatus(CorStatus status)
+	{
+		CorStatus next = status == null ? CorStatus.WAITING : status;
+		boolean changed = serverStatus != next;
+		serverStatus = next;
+		return changed;
 	}
 }
