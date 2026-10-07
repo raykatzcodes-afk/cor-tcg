@@ -7,7 +7,6 @@ import com.cortcg.art.ArtSubmissionStore;
 import com.cortcg.catalog.CardCatalogService;
 import com.cortcg.catalog.CardDatabase;
 import com.cortcg.catalog.PackCatalogService;
-import com.cortcg.command.TcgDevCommands;
 import com.cortcg.credit.CreditsRateTracker;
 import com.cortcg.overlay.CreditsInfoboxMenuHandler;
 import com.cortcg.overlay.CreditsInfoboxOverlay;
@@ -27,7 +26,6 @@ import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
-import net.runelite.api.events.CommandExecuted;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.callback.ClientThread;
@@ -94,8 +92,6 @@ public class CorTcgPlugin extends Plugin
 	private CreditsInfoboxMenuHandler creditsInfoboxMenuHandler;
 	@Inject
 	private CreditsRateTracker creditsRateTracker;
-	@Inject
-	private TcgDevCommands devCommands;
 	@Inject
 	private ArtCaptureService artCaptureService;
 	@Inject
@@ -248,12 +244,6 @@ public class CorTcgPlugin extends Plugin
 		{
 			TcgPluginGameMessages.setPrefixColor(config.chatPrefixColor());
 		}
-	}
-
-	@Subscribe
-	public void onCommandExecuted(CommandExecuted event)
-	{
-		devCommands.onCommandExecuted(event);
 	}
 
 	@Subscribe
