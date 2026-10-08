@@ -6,7 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-/** In-memory snapshot of {@code GET /api/v1/packs}. Empty when disconnected. */
+/** In-memory snapshot of the pack list: the bundled one, or the one from {@code GET /v1/tcg/catalog}. */
 public final class PackCatalogCache
 {
 	private final String catalogVersion;

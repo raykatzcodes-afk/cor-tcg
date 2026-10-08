@@ -3,8 +3,11 @@ package com.cortcg.state;
 import com.cortcg.persist.TcgSaveTrigger;
 import com.cortcg.persist.TcgStateStore;
 import com.cortcg.util.PackRevealZoomUtil;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import javax.inject.Inject;
 import javax.inject.Provider;
 import javax.inject.Singleton;
@@ -14,9 +17,8 @@ import com.cortcg.CorTcgConfig;
  * Single owner of the live {@link TcgState} for the plugin session: exposes mutation methods that
  * replace the state and notify listeners, and delegates persistence to {@link TcgStateStore}.
  * All mutating methods are {@code synchronized}; the plain getter reads the volatile reference
- * without locking so any thread can observe the current snapshot cheaply. Also layers an
- * {@link OptimisticCreditBuffer} on top of the persisted credit balance so UI can show credits
- * gained before the server confirms them.
+ * without locking so any thread can observe the current snapshot cheaply. Points and cards belong
+ * to the CoR clan server; what is held (and saved) here is the last snapshot it sent.
  */
 @Singleton
 @Slf4j
@@ -28,7 +30,6 @@ public class TcgStateService
 	private volatile CloudSidebarCollectionStats cloudCollectionStats;
 	private volatile String cloudCollectionHash = "";
 	private volatile String cloudGroupKey;
-	private final OptimisticCreditBuffer optimistic = new OptimisticCreditBuffer();
 	private final TcgStateNotifier notifier = new TcgStateNotifier();
 
 	@Inject
@@ -47,9 +48,10 @@ public class TcgStateService
 		this.state = initialState == null ? TcgState.empty() : initialState;
 	}
 /**
-	 * Loads state from {@link #stateStore}, replacing the in-memory state and clearing optimistic
-	 * credits, then applies any pending schema-upgrade fixups. No-op (keeps current in-memory state)
-	 * if this service was constructed without a store.
+	 * Loads state from {@link #stateStore}, replacing the in-memory state, then applies any pending
+	 * schema-upgrade fixups. A save the clan server never synced keeps only its settings: its points
+	 * and cards did not come from the server. No-op (keeps current in-memory state) if this service
+	 * was constructed without a store.
 	 */
 	public synchronized void load()
 	{
@@ -58,25 +60,19 @@ public class TcgStateService
 			return;
 		}
 
-		state = stateStore.loadMaster().orElseGet(TcgState::empty);
-		optimistic.clear();
-		boolean upgradedSkillBaseline = ensureSkillBaselineSchema();
+		state = withoutUnsyncedProgress(stateStore.loadMaster().orElseGet(TcgState::empty));
 		ensureProfileMetaSchemaFields();
-		if (upgradedSkillBaseline)
-		{
-			state = state.withSkillCreditBaseline(SkillCreditBaseline.absent());
-		}
 	}
-/** Ensures the loaded state has a non-null skill credit baseline, defaulting to {@code absent()}. */
-	private boolean ensureSkillBaselineSchema()
+/** Drops the points and cards of a state that was never synced from the clan server (revision 0). */
+	static TcgState withoutUnsyncedProgress(TcgState loaded)
 	{
-		SkillCreditBaseline baseline = state.getSkillCreditBaseline();
-		if (baseline == null)
+		if (loaded.getCloudRevision() > 0L)
 		{
-			state = state.withSkillCreditBaseline(SkillCreditBaseline.absent());
-			return true;
+			return loaded;
 		}
-		return baseline.needsSchemaUpgradePersist();
+		return loaded
+			.withCollection(CollectionState.empty())
+			.withEconomy(EconomyState.empty(), 0L);
 	}
 /** Backfills {@code profileCreatedAtUnix} to now for profiles saved before that field existed. */
 	private boolean ensureProfileMetaSchemaFields()
@@ -88,16 +84,6 @@ public class TcgStateService
 			changed = true;
 		}
 		return changed;
-	}
-/** Replaces the skill credit baseline; a no-op if it already equals {@code baseline}. */
-	public synchronized void replaceSkillCreditBaseline(SkillCreditBaseline baseline)
-	{
-		SkillCreditBaseline next = baseline == null ? SkillCreditBaseline.absent() : baseline;
-		if (Objects.equals(state.getSkillCreditBaseline(), next))
-		{
-			return;
-		}
-		state = state.withSkillCreditBaseline(next);
 	}
 /** Stamps the profile-saved timestamp and delegates an incremental checkpoint save to the store. */
 	public synchronized boolean saveCheckpoint(TcgSaveTrigger trigger)
@@ -119,11 +105,10 @@ public class TcgStateService
 		state = state.withProfileSavedAtUnix(TcgState.currentUnixSeconds());
 		return stateStore.saveFullCheckpoint(state, trigger == null ? TcgSaveTrigger.LOGOUT : trigger);
 	}
-/** Replaces live state with empty and clears optimistic credits (after logout checkpoint). */
+/** Replaces live state with empty (after logout checkpoint). */
 	public synchronized void clearInMemoryState()
 	{
 		state = TcgState.empty();
-		optimistic.clear();
 		cloudCollectionStats = null;
 		cloudCollectionHash = "";
 		cloudGroupKey = null;
@@ -177,20 +162,10 @@ public class TcgStateService
 		}
 		state = state.withPackRevealOverlayScale(clamped);
 	}
-/** Returns the display credit balance: persisted credits plus any pending optimistic credits. */
+/** Returns the points balance last sent by the clan server. */
 	public long getCredits()
 	{
-		return getAuthoritativeCredits() + optimistic.get();
-	}
-/** Returns the persisted credit balance, excluding any optimistic/unconfirmed credits. */
-	public synchronized long getAuthoritativeCredits()
-	{
 		return state.getEconomyState().getCredits();
-	}
-/** Returns the amount of credits currently shown optimistically but not yet confirmed by the server. */
-	public synchronized long getPendingOptimisticCredits()
-	{
-		return optimistic.get();
 	}
 /** Returns whether debug chat messages are enabled in config (false if no config is available). */
 	public boolean isDebugChatEnabled()
@@ -203,10 +178,8 @@ public class TcgStateService
 	 */
 	public synchronized void replaceCloudEconomyCache(long credits, int openedPacks, long totalCreditsGained)
 	{
-		long pending = optimistic.get();
 		state = TcgCloudStateApplier.applyEconomy(state, credits, openedPacks, totalCreditsGained);
-		log.debug("eco apply srv={} pend={} disp={}",
-			credits, pending, getCredits());
+		log.debug("eco apply srv={}", credits);
 		notifyStateChangeListeners();
 	}
 /**
@@ -223,7 +196,6 @@ public class TcgStateService
 		CloudSidebarCollectionStats sidebarStats)
 	{
 		EconomyState nextEconomy = economy == null ? EconomyState.empty() : economy;
-		long pending = optimistic.get();
 		state = TcgCloudStateApplier.applyFull(
 			state, collection, economy, totalCreditsGained, cloudRevision, cloudStateHash);
 		if (sidebarStats != null)
@@ -231,8 +203,7 @@ public class TcgStateService
 			this.cloudCollectionStats = sidebarStats;
 		}
 		this.cloudCollectionHash = cloudCollectionHash == null ? "" : cloudCollectionHash.trim();
-		log.debug("state apply srv={} pend={} disp={}",
-			nextEconomy.getCredits(), pending, getCredits());
+		log.debug("state apply srv={} rev={}", nextEconomy.getCredits(), cloudRevision);
 		notifyCollectionMutated();
 	}
 /** Updates the cloud revision/hash markers if they differ from the current ones (case-insensitive hash compare). */
@@ -307,40 +278,34 @@ public class TcgStateService
 	{
 		replaceCloudGroupKey(null);
 	}
-/** Clears any pending optimistic (unconfirmed) credits. */
-	public synchronized void clearOptimisticCredits()
-	{
-		optimistic.clear();
-	}
 /**
-	 * Adds an optimistic credit gain (shown immediately, ahead of server confirmation). A no-op for
-	 * non-positive amounts.
+	 * Appends newly-pulled card instances to the collection and notifies collection-mutated listeners.
+	 * Instances already held (by id) are skipped, so a pack the server already listed is not counted twice.
 	 */
-	public synchronized void addOptimisticCredits(long amount)
-	{
-		if (amount <= 0)
-		{
-			return;
-		}
-		optimistic.add(amount);
-	}
-/** Clears a specific amount of pending optimistic credits (e.g. once the server confirms that portion). */
-	public synchronized void clearOptimisticCredits(long amount)
-	{
-		if (amount <= 0 || optimistic.get() <= 0)
-		{
-			return;
-		}
-		optimistic.clearAmount(amount);
-	}
-/** Appends newly-pulled card instances to the collection and notifies collection-mutated listeners. */
 	public synchronized void addOwnedCardInstances(List<OwnedCardInstance> instances)
 	{
 		if (instances == null || instances.isEmpty())
 		{
 			return;
 		}
-		state = state.withCollection(state.getCollectionState().withInstancesAdded(instances));
+		Set<String> held = new HashSet<>();
+		for (OwnedCardInstance owned : state.getCollectionState().getOwnedInstances())
+		{
+			held.add(owned.getInstanceId());
+		}
+		List<OwnedCardInstance> fresh = new ArrayList<>();
+		for (OwnedCardInstance instance : instances)
+		{
+			if (instance != null && held.add(instance.getInstanceId()))
+			{
+				fresh.add(instance);
+			}
+		}
+		if (fresh.isEmpty())
+		{
+			return;
+		}
+		state = state.withCollection(state.getCollectionState().withInstancesAdded(fresh));
 		notifyCollectionMutated();
 	}
 }

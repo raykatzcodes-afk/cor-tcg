@@ -59,7 +59,7 @@ public final class OverviewTab
 		Integer collectionScoreRank = rankAt(ranks, 3, m.getCollectionScore() > 0L);
 		boolean reserveRankRow = completionRank != null || foilCompletionRank != null
 			|| openedPacksRank != null || collectionScoreRank != null;
-		JPanel creditsPanel = imageStatPanel("Credits", NumberFormatting.format(snap.credits), SidebarLayout.CREDITS_IMAGE_PATH);
+		JPanel creditsPanel = imageStatPanel("Points", NumberFormatting.format(snap.credits), SidebarLayout.CREDITS_IMAGE_PATH);
 		Component east = ((BorderLayout) creditsPanel.getLayout()).getLayoutComponent(BorderLayout.EAST);
 		creditsValueLabel = east instanceof JLabel ? (JLabel) east : null;
 		target.add(creditsPanel);

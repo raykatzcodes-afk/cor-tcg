@@ -7,15 +7,14 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * The CoR cards, loaded from {@value #RESOURCE} bundled with the plugin. Once the CoR clan server serves the
- * card list, this is where it will be fetched; the bundled file stays as the offline fallback.
+ * The CoR cards. Starts from {@value #RESOURCE} bundled with the plugin, which is replaced by the CoR clan
+ * server's card list once that has been fetched (see {@code CorCatalogSync}).
  */
 @Slf4j
 @Singleton
@@ -52,17 +51,23 @@ public class CardCatalogService
 	{
 		List<CardDefinition> cards = read(gson);
 		cardDatabase.replaceCards(cards, "bundled " + RESOURCE);
+		notifyChanged();
+	}
+
+	/** Loads the CoR clan server's card list into the {@link CardDatabase}. */
+	public void applyServer(List<CardDefinition> cards, String version)
+	{
+		cardDatabase.replaceCards(cards, "CoR clan server catalog " + version);
+		notifyChanged();
+	}
+
+	private void notifyChanged()
+	{
 		Runnable listener = changeListener.get();
 		if (listener != null)
 		{
 			listener.run();
 		}
-	}
-
-	/** Nothing to fetch while offline. */
-	public CompletableFuture<Void> prefetchAsync()
-	{
-		return CompletableFuture.completedFuture(null);
 	}
 
 	public static List<CardDefinition> read(Gson gson)

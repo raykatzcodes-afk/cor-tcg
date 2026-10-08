@@ -22,14 +22,14 @@ import net.runelite.client.ui.overlay.components.SplitComponent;
 import net.runelite.client.util.ImageUtil;
 /**
  * Movable plain-text overlay for current credits and a configurable-window credits/h rate.
- * Shift+right-click lists affordable visible booster packs to buy and open, and Reset for Credits/h.
+ * Shift+right-click lists affordable visible booster packs to buy and open, and Reset for Points/h.
  */
 @Singleton
 public class CreditsInfoboxOverlay extends OverlayPanel
 {
 	public static final String MENU_OPTION_OPEN = "Open";
 	public static final String MENU_OPTION_RESET = "Reset";
-	public static final String MENU_TARGET_CREDITS_PER_HOUR = "Credits/h";
+	public static final String MENU_TARGET_CREDITS_PER_HOUR = "Points/h";
 
 	private static final BufferedImage CREDIT_ICON = ImageUtil.resizeImage(
 		ImageUtil.loadImageResource(CreditsInfoboxOverlay.class, "/com/cortcg/images/credits.png"),

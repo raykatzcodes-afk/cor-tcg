@@ -168,7 +168,7 @@ public final class ShopTab
 	private void rebuildShopHeader(long credits)
 	{
 		shopHeaderPanel.removeAll();
-		JPanel creditsPanel = overviewTab.imageStatPanel("Credits", NumberFormatting.format(credits), SidebarLayout.CREDITS_IMAGE_PATH);
+		JPanel creditsPanel = overviewTab.imageStatPanel("Points", NumberFormatting.format(credits), SidebarLayout.CREDITS_IMAGE_PATH);
 		Component east = ((BorderLayout) creditsPanel.getLayout()).getLayoutComponent(BorderLayout.EAST);
 		creditsValueLabel = east instanceof JLabel ? (JLabel) east : null;
 		shopHeaderPanel.add(creditsPanel);
@@ -247,25 +247,18 @@ public final class ShopTab
 		SidebarLayout.clampFixedWidth(outer, shopWidth.getAsInt());
 		return outer;
 	}
-/** Enables each buy button only when no reveal is in progress, cloud consent isn't pending, and credits cover its price. */
+/** Enables each buy button only when no reveal is in progress, the clan server is connected, and the points cover its price. */
 	private void applyBuyButtonEnabledState(long credits)
 	{
-		boolean consentPending = cloudSessionService.needsCloudConsent();
+		boolean connected = cloudSessionService.isSessionActive();
 		boolean revealBusy = packRevealService.isActive();
 		int n = Math.min(buyButtons.size(), buyPrices.size());
 		for (int i = 0; i < n; i++)
 		{
 			JButton buy = buyButtons.get(i);
 			int price = buyPrices.get(i);
-			buy.setEnabled(!revealBusy && !consentPending && credits >= price);
-			if (consentPending)
-			{
-				buy.setToolTipText("Create a profile before opening packs.");
-			}
-			else
-			{
-				buy.setToolTipText(null);
-			}
+			buy.setEnabled(!revealBusy && connected && credits >= price);
+			buy.setToolTipText(connected ? null : cloudSessionService.getStatusMessage());
 		}
 	}
 /** Mutable copy of the currently visible boosters from the catalog service. */

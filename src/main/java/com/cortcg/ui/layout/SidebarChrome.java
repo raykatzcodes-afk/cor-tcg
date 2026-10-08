@@ -2,6 +2,7 @@ package com.cortcg.ui.layout;
 
 import com.cortcg.backend.CorConnectionState;
 import com.cortcg.backend.CorSession;
+import com.cortcg.backend.RestrictedWorldGuard;
 import com.cortcg.state.TcgStateService;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -117,8 +118,8 @@ public final class SidebarChrome
 		}
 	}
 /**
-	 * Resolves the cloud status dot's color and tooltip from current session state (account lock, RS login,
-	 * restricted world, pending consent, connection state) in that priority order, then repaints it. Must
+	 * Resolves the cloud status dot's color and tooltip from current session state (account lock, server
+	 * setting off, RS login, restricted world, connection state) in that priority order, then repaints it. Must
 	 * be called on the EDT.
 	 */
 	public static void updateCloudStatusIndicator(
@@ -151,6 +152,11 @@ public final class SidebarChrome
 					: CorSession.ACCOUNT_QUARANTINED_STATUS)
 				: message;
 		}
+		else if (consentPending)
+		{
+			color = connectingYellow;
+			tooltip = message;
+		}
 		else if (cloudSessionService.isRunescapeLoginRequired())
 		{
 			color = errorRed;
@@ -160,13 +166,8 @@ public final class SidebarChrome
 		{
 			color = connectingYellow;
 			tooltip = message == null || message.isEmpty()
-				? "Credits disabled on this world type"
+				? RestrictedWorldGuard.STATUS_MESSAGE
 				: message;
-		}
-		else if (consentPending && state != CorConnectionState.CONNECTING)
-		{
-			color = connectingYellow;
-			tooltip = "Create an CoR TCG profile to connect to cloud";
 		}
 		else
 		{
@@ -174,11 +175,11 @@ public final class SidebarChrome
 			{
 				case CONNECTED:
 					color = liveGreen;
-					tooltip = message == null || message.isEmpty() ? "Cloud connected" : message;
+					tooltip = message == null || message.isEmpty() ? "Connected to the CoR clan server" : message;
 					break;
 				case CONNECTING:
 					color = connectingYellow;
-					tooltip = message == null || message.isEmpty() ? "Cloud connecting…" : message;
+					tooltip = message == null || message.isEmpty() ? "Connecting to the CoR clan server…" : message;
 					break;
 				case ERROR:
 					if (message != null && message.contains("retrying"))
@@ -190,16 +191,16 @@ public final class SidebarChrome
 					{
 						color = errorRed;
 						tooltip = message == null || message.isEmpty()
-							? "Cloud error"
-							: "Cloud error: " + message;
+							? "CoR clan server error"
+							: message;
 					}
 					break;
 				case DISCONNECTED:
 				default:
 					color = errorRed;
 					tooltip = message == null || message.isEmpty()
-						? "Cloud disconnected"
-						: "Cloud disconnected: " + message;
+						? "Not connected to the CoR clan server"
+						: message;
 					break;
 			}
 		}

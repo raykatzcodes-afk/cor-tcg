@@ -3,7 +3,7 @@ package com.cortcg.pack;
 import com.cortcg.catalog.BoosterPackDefinition;
 import com.cortcg.catalog.PackCatalogService;
 import com.cortcg.backend.CorSession;
-import com.cortcg.backend.LocalPackOpener;
+import com.cortcg.backend.ServerPackOpener;
 import com.cortcg.notify.PullNotificationService;
 import com.cortcg.state.CardCollectionKey;
 import com.cortcg.state.CollectionState;
@@ -14,7 +14,6 @@ import com.cortcg.util.NumberFormatting;
 import com.cortcg.util.TcgPluginGameMessages;
 import java.util.HashSet;
 import java.util.Locale;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.inject.Inject;
@@ -22,32 +21,29 @@ import javax.inject.Provider;
 import javax.inject.Singleton;
 import net.runelite.client.chat.ChatMessageManager;
 /**
- * Shared pending-reveal + {@code buyAndOpenPack} sequence used by the infobox, {@code ::tcg-open},
- * and the shop buy button.
+ * Shared pending-reveal + {@code buyAndOpenPack} sequence used by the infobox and the shop buy button.
  */
 @Singleton
 public class PackOpenCoordinator
 {
 	private final PackRevealService packRevealService;
-	private final LocalPackOpener cloudPackService;
+	private final ServerPackOpener cloudPackService;
 	private final PackCatalogService packCatalogService;
 	private final PullNotificationService pullNotificationService;
 	private final TcgStateService stateService;
 	private final CorSession cloudSessionService;
 	private final Provider<SidebarRefresh> sidebarRefreshProvider;
-	private final ScheduledExecutorService scheduler;
 	private final ChatMessageManager chatMessageManager;
 /** Wires the collaborators used to buy packs, run the reveal state machine, and refresh the UI afterwards. */
 	@Inject
 	public PackOpenCoordinator(
 		PackRevealService packRevealService,
-		LocalPackOpener cloudPackService,
+		ServerPackOpener cloudPackService,
 		PackCatalogService packCatalogService,
 		PullNotificationService pullNotificationService,
 		TcgStateService stateService,
 		CorSession cloudSessionService,
 		Provider<SidebarRefresh> sidebarRefreshProvider,
-		ScheduledExecutorService scheduler,
 		ChatMessageManager chatMessageManager)
 	{
 		this.packRevealService = packRevealService;
@@ -57,10 +53,9 @@ public class PackOpenCoordinator
 		this.stateService = stateService;
 		this.cloudSessionService = cloudSessionService;
 		this.sidebarRefreshProvider = sidebarRefreshProvider;
-		this.scheduler = scheduler;
 		this.chatMessageManager = chatMessageManager;
 	}
-/** Infobox / {@code ::tcg-open}: freeze sidebar, chat credits on success, resume on the client thread. */
+/** Infobox: freeze sidebar, chat the points spent on success, resume on the client thread. */
 	public void openFromPlugin(BoosterPackDefinition booster, Consumer<Runnable> invokeLater)
 	{
 		SidebarRefresh panel = sidebarRefreshProvider.get();
@@ -88,8 +83,8 @@ public class PackOpenCoordinator
 	}
 /**
 	 * Guards against concurrent opens, freezes the sidebar, snapshots pre-owned cards, begins the
-	 * pending reveal, then buys/opens the pack on {@link #scheduler} and resumes on {@code ui.invokeLater}.
-	 * Must be called on the client thread.
+	 * pending reveal, then asks the clan server to open the pack and resumes on {@code ui.invokeLater} once
+	 * it has answered.
 	 */
 	private void open(BoosterPackDefinition booster, UiHooks ui)
 	{
@@ -119,11 +114,10 @@ public class PackOpenCoordinator
 		int expectedCards = Math.max(1, packCatalogService.getCache().getPackSize());
 		packRevealService.beginPendingReveal(boosterPackId, false, expectedCards);
 		ui.refresh.run();
-		scheduler.execute(() ->
-		{
-			PackOpenResult result = cloudPackService.buyAndOpenPack(
-				booster, packRevealService::armPendingPullsTimeout);
-			ui.invokeLater.accept(() ->
+		long pointsBefore = stateService.getCredits();
+		cloudPackService.buyAndOpenPack(booster, packRevealService::armPendingPullsTimeout)
+			.exceptionally(ex -> PackOpenResult.failed("Could not open the pack.", pointsBefore, booster.getPrice()))
+			.thenAccept(result -> ui.invokeLater.accept(() ->
 			{
 				try
 				{
@@ -136,12 +130,11 @@ public class PackOpenCoordinator
 						ui.inFlight.set(false);
 					}
 				}
-			});
-		});
+			}));
 	}
 /**
 	 * Async continuation of {@link #open}, run on the UI thread after the buy/open call returns: unfreezes
-	 * the sidebar and reports failure, or hands successful pulls to the reveal service and announces credits.
+	 * the sidebar and reports failure, or hands successful pulls to the reveal service and announces the points spent.
 	 */
 	private void applyOpenResult(PackOpenResult result, HashSet<CardCollectionKey> preOwned, UiHooks ui)
 	{
@@ -171,7 +164,7 @@ public class PackOpenCoordinator
 		if (ui.announceCreditsOnSuccess)
 		{
 			TcgPluginGameMessages.queuePrefixedGameMessage(chatMessageManager, String.format(Locale.US,
-				"Opened pack for %s credits. New balance: %s. Pulled %s cards.",
+				"Opened pack for %s points. New balance: %s. Pulled %s cards.",
 				NumberFormatting.format(result.getPackPrice()), NumberFormatting.format(result.getCreditsAfter()),
 				NumberFormatting.format(result.getPulls().size())));
 		}

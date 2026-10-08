@@ -1,5 +1,6 @@
 package com.cortcg.ui.welcome;
 
+import com.cortcg.CorTcgConfig;
 import java.awt.Color;
 import java.util.List;
 import javax.inject.Inject;
@@ -15,7 +16,10 @@ public class WelcomeContent
 	private static final List<WelcomeParagraph> PARAGRAPHS = List.of(
 		new WelcomeParagraph("Welcome to CoR TCG", "#e8c458", 20, true),
 		new WelcomeParagraph(
-			"Play OSRS to earn credits, buy booster packs, collect cards, and trade with other players.",
+			"Say gz in the CoR clan chat to earn points, then spend them on booster packs and collect the cards. Gz's are counted by the CoR Clan plugin.",
+			"#FFFFFF", 16, false),
+		new WelcomeParagraph(
+			"Your points and cards are kept on the CoR clan server. To use it, turn on \"" + CorTcgConfig.SERVER_SYNC_NAME + "\" in the CoR TCG settings.",
 			"#FFFFFF", 16, false),
 		new WelcomeParagraph(
 			"Card scores are not meant to accurately reflect the in-game value, usefulness of the items or difficulty of the monster and boss encounters.",

@@ -19,7 +19,6 @@ public final class TcgState
 	private final EconomyState economyState;
 	private final CollectionState collectionState;
 	private final double packRevealOverlayScale;
-	private final SkillCreditBaseline skillCreditBaseline;
 	private final long totalCreditsGained;
 	private final long profileCreatedAtUnix;
 	private final long profileSavedAtUnix;
@@ -29,31 +28,31 @@ public final class TcgState
 	private final int[] sidebarRanks;
 /** Legacy-schema convenience overload: no cloud sync markers or sidebar ranks. */
 	public TcgState(int schemaVersion, EconomyState economyState, CollectionState collectionState,
-		double packRevealOverlayScale, SkillCreditBaseline skillCreditBaseline,
+		double packRevealOverlayScale,
 		long totalCreditsGained, long profileCreatedAtUnix, long profileSavedAtUnix)
 	{
 		this(schemaVersion, economyState, collectionState, packRevealOverlayScale,
-			skillCreditBaseline, totalCreditsGained, profileCreatedAtUnix,
+			totalCreditsGained, profileCreatedAtUnix,
 			profileSavedAtUnix, 0L, "", null);
 	}
 /** Convenience overload: no sidebar ranks. */
 	public TcgState(int schemaVersion, EconomyState economyState, CollectionState collectionState,
-		double packRevealOverlayScale, SkillCreditBaseline skillCreditBaseline,
+		double packRevealOverlayScale,
 		long totalCreditsGained, long profileCreatedAtUnix, long profileSavedAtUnix,
 		long cloudRevision, String cloudStateHash)
 	{
 		this(schemaVersion, economyState, collectionState, packRevealOverlayScale,
-			skillCreditBaseline, totalCreditsGained, profileCreatedAtUnix,
+			totalCreditsGained, profileCreatedAtUnix,
 			profileSavedAtUnix, cloudRevision, cloudStateHash, null);
 	}
 /**
 	 * Full constructor. Normalizes every field: a non-positive schema version falls back to
-	 * {@link #CURRENT_SCHEMA_VERSION}, null sub-states become their {@code empty()}/{@code absent()}
+	 * {@link #CURRENT_SCHEMA_VERSION}, null sub-states become their {@code empty()}
 	 * forms, the overlay scale is clamped via {@link PackRevealZoomUtil}, and numeric fields are
 	 * floored at zero.
 	 */
 	public TcgState(int schemaVersion, EconomyState economyState, CollectionState collectionState,
-		double packRevealOverlayScale, SkillCreditBaseline skillCreditBaseline,
+		double packRevealOverlayScale,
 		long totalCreditsGained, long profileCreatedAtUnix, long profileSavedAtUnix,
 		long cloudRevision, String cloudStateHash, int[] sidebarRanks)
 	{
@@ -61,7 +60,6 @@ public final class TcgState
 		this.economyState = economyState == null ? EconomyState.empty() : economyState;
 		this.collectionState = collectionState == null ? CollectionState.empty() : collectionState;
 		this.packRevealOverlayScale = PackRevealZoomUtil.clamp(packRevealOverlayScale);
-		this.skillCreditBaseline = skillCreditBaseline == null ? SkillCreditBaseline.absent() : skillCreditBaseline;
 		this.totalCreditsGained = Math.max(0L, totalCreditsGained);
 		this.profileCreatedAtUnix = Math.max(0L, profileCreatedAtUnix);
 		this.profileSavedAtUnix = Math.max(0L, profileSavedAtUnix);
@@ -74,7 +72,7 @@ public final class TcgState
 	{
 		long now = currentUnixSeconds();
 		return new TcgState(CURRENT_SCHEMA_VERSION, EconomyState.empty(), CollectionState.empty(),
-			1.0d, SkillCreditBaseline.absent(),
+			1.0d,
 			0L, now, 0L, 0L, "", null);
 	}
 /** Returns the current time as Unix seconds, used to stamp {@code profileCreatedAtUnix}/{@code profileSavedAtUnix}. */
@@ -111,7 +109,6 @@ public final class TcgState
 		EconomyState economy,
 		CollectionState collection,
 		double packZoom,
-		SkillCreditBaseline baseline,
 		long gained,
 		long createdAt,
 		long savedAt,
@@ -120,61 +117,56 @@ public final class TcgState
 		int[] ranks)
 	{
 		return new TcgState(schemaVersion, economy, collection, packZoom,
-			baseline, gained, createdAt, savedAt, revision, stateHash, ranks);
+			gained, createdAt, savedAt, revision, stateHash, ranks);
 	}
 /** Returns a copy with the credit balance replaced, opened-pack count unchanged. */
 	public TcgState withCredits(long newCredits)
 	{
-		return copy(new EconomyState(newCredits, economyState.getOpenedPacks()), collectionState, packRevealOverlayScale, skillCreditBaseline, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
+		return copy(new EconomyState(newCredits, economyState.getOpenedPacks()), collectionState, packRevealOverlayScale, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
 	}
 /** Returns a copy with the opened-pack count replaced, credit balance unchanged. */
 	public TcgState withOpenedPacks(long openedPacks)
 	{
-		return copy(new EconomyState(economyState.getCredits(), openedPacks), collectionState, packRevealOverlayScale, skillCreditBaseline, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
+		return copy(new EconomyState(economyState.getCredits(), openedPacks), collectionState, packRevealOverlayScale, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
 	}
 /** Returns a copy with the collection state replaced. */
 	public TcgState withCollection(CollectionState newCollectionState)
 	{
-		return copy(economyState, newCollectionState, packRevealOverlayScale, skillCreditBaseline, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
+		return copy(economyState, newCollectionState, packRevealOverlayScale, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
 	}
 /** Returns a copy with the pack reveal overlay scale replaced (clamped by the constructor). */
 	public TcgState withPackRevealOverlayScale(double multiplier)
 	{
-		return copy(economyState, collectionState, multiplier, skillCreditBaseline, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
-	}
-/** Returns a copy with the skill credit baseline replaced; null falls back to {@code absent()}. */
-	public TcgState withSkillCreditBaseline(SkillCreditBaseline baseline)
-	{
-		return copy(economyState, collectionState, packRevealOverlayScale, baseline == null ? SkillCreditBaseline.absent() : baseline, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
+		return copy(economyState, collectionState, multiplier, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
 	}
 /** Returns a copy with the lifetime total credits gained replaced. */
 	public TcgState withTotalCreditsGained(long gained)
 	{
-		return copy(economyState, collectionState, packRevealOverlayScale, skillCreditBaseline, gained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
+		return copy(economyState, collectionState, packRevealOverlayScale, gained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
 	}
 /** Returns a copy with the profile creation timestamp replaced. */
 	public TcgState withProfileCreatedAtUnix(long unixSeconds)
 	{
-		return copy(economyState, collectionState, packRevealOverlayScale, skillCreditBaseline, totalCreditsGained, unixSeconds, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
+		return copy(economyState, collectionState, packRevealOverlayScale, totalCreditsGained, unixSeconds, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
 	}
 /** Returns a copy with the profile last-saved timestamp replaced. */
 	public TcgState withProfileSavedAtUnix(long unixSeconds)
 	{
-		return copy(economyState, collectionState, packRevealOverlayScale, skillCreditBaseline, totalCreditsGained, profileCreatedAtUnix, unixSeconds, cloudRevision, cloudStateHash, sidebarRanks);
+		return copy(economyState, collectionState, packRevealOverlayScale, totalCreditsGained, profileCreatedAtUnix, unixSeconds, cloudRevision, cloudStateHash, sidebarRanks);
 	}
 /** Returns a copy with the cloud revision number and state hash replaced. */
 	public TcgState withCloudSyncMarkers(long revision, String stateHash)
 	{
-		return copy(economyState, collectionState, packRevealOverlayScale, skillCreditBaseline, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, revision, stateHash, sidebarRanks);
+		return copy(economyState, collectionState, packRevealOverlayScale, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, revision, stateHash, sidebarRanks);
 	}
 /** Returns a copy with the economy state and total credits gained replaced together; null economy falls back to {@code empty()}. */
 	public TcgState withEconomy(EconomyState nextEconomy, long totalGained)
 	{
-		return copy(nextEconomy == null ? EconomyState.empty() : nextEconomy, collectionState, packRevealOverlayScale, skillCreditBaseline, totalGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
+		return copy(nextEconomy == null ? EconomyState.empty() : nextEconomy, collectionState, packRevealOverlayScale, totalGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, sidebarRanks);
 	}
 /** Returns a copy with the sidebar ranks replaced (validated by {@link #copyRanks}). */
 	public TcgState withSidebarRanks(int[] ranks)
 	{
-		return copy(economyState, collectionState, packRevealOverlayScale, skillCreditBaseline, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, ranks);
+		return copy(economyState, collectionState, packRevealOverlayScale, totalCreditsGained, profileCreatedAtUnix, profileSavedAtUnix, cloudRevision, cloudStateHash, ranks);
 	}
 }

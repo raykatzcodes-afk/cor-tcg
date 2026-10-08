@@ -7,13 +7,10 @@ import com.cortcg.state.CardEntrySerializer;
 import com.cortcg.state.CollectionState;
 import com.cortcg.state.EconomyState;
 import com.cortcg.state.OwnedCardInstance;
-import com.cortcg.state.SkillCreditBaseline;
 import com.cortcg.state.TcgState;
 import com.cortcg.util.PackRevealZoomUtil;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import javax.inject.Inject;
@@ -73,7 +70,6 @@ public class TcgStateCodec
 		double packZoom = stored.packRevealOverlayScale == null
 			? 1.0d
 			: PackRevealZoomUtil.clamp(stored.packRevealOverlayScale);
-		SkillCreditBaseline skillBaseline = parseSkillCreditBaseline(stored.skillCreditBaseline);
 
 		long totalGained = stored.totalCreditsGained == null ? 0L : Math.max(0L, stored.totalCreditsGained);
 		long createdAt = stored.profileCreatedAtUnix == null ? 0L : Math.max(0L, stored.profileCreatedAtUnix);
@@ -94,7 +90,6 @@ public class TcgStateCodec
 			new EconomyState(stored.credits, stored.openedPacks),
 			coll,
 			packZoom,
-			skillBaseline,
 			totalGained,
 			createdAt,
 			savedAt,
@@ -149,7 +144,6 @@ public class TcgStateCodec
 			s.getCollectionState().getOwnedInstances());
 
 		serialized.packRevealOverlayScale = s.getPackRevealOverlayScale();
-		serialized.skillCreditBaseline = serializeSkillCreditBaseline(s.getSkillCreditBaseline());
 		serialized.totalCreditsGained = s.getTotalCreditsGained();
 		serialized.profileCreatedAtUnix = s.getProfileCreatedAtUnix();
 		serialized.profileSavedAtUnix = s.getProfileSavedAtUnix();
@@ -169,78 +163,6 @@ public class TcgStateCodec
 
 		return gson.toJson(serialized);
 	}
-/**
-	 * Parses a stored skill-credit baseline, migrating the legacy single {@code uncreditedXp} remainder
-	 * (dropped with a warning, since it can't be attributed to a specific skill) to the per-skill map.
-	 */
-	private static SkillCreditBaseline parseSkillCreditBaseline(SerializedSkillCreditBaseline stored)
-	{
-		if (stored == null)
-		{
-			return SkillCreditBaseline.missing();
-		}
-		if (stored.skillXp == null || stored.skillXp.isEmpty())
-		{
-			return SkillCreditBaseline.absent();
-		}
-
-		Map<String, Integer> xp = new LinkedHashMap<>();
-		for (Map.Entry<String, Integer> e : stored.skillXp.entrySet())
-		{
-			if (e.getKey() == null || e.getKey().isEmpty() || e.getValue() == null)
-			{
-				continue;
-			}
-			xp.put(e.getKey(), Math.max(0, e.getValue()));
-		}
-		if (xp.isEmpty())
-		{
-			return SkillCreditBaseline.absent();
-		}
-		Map<String, Long> uncreditedBySkill = new LinkedHashMap<>();
-		if (stored.uncreditedXpBySkill != null)
-		{
-			for (Map.Entry<String, Long> e : stored.uncreditedXpBySkill.entrySet())
-			{
-				if (e.getKey() == null || e.getKey().isEmpty() || e.getValue() == null)
-				{
-					continue;
-				}
-				long remainder = Math.max(0L, e.getValue());
-				if (remainder > 0L)
-				{
-					uncreditedBySkill.put(e.getKey(), remainder);
-				}
-			}
-		}
-		else
-		{
-			long legacyUncredited = stored.uncreditedXp == null ? 0L : Math.max(0L, stored.uncreditedXp);
-			if (legacyUncredited > 0L)
-			{
-				log.warn(
-					"Discarding legacy uncreditedXp remainder ({}); cannot attribute to a skill",
-					legacyUncredited);
-			}
-		}
-		return SkillCreditBaseline.of(xp, uncreditedBySkill);
-	}
-/** Converts a {@link SkillCreditBaseline} to its serialized form, writing empty maps when absent. */
-	private static SerializedSkillCreditBaseline serializeSkillCreditBaseline(SkillCreditBaseline baseline)
-	{
-		SkillCreditBaseline b = baseline == null ? SkillCreditBaseline.absent() : baseline;
-		SerializedSkillCreditBaseline out = new SerializedSkillCreditBaseline();
-		if (!b.isPresent())
-		{
-			out.skillXp = new LinkedHashMap<>();
-			out.uncreditedXpBySkill = new LinkedHashMap<>();
-			return out;
-		}
-
-		out.skillXp = new LinkedHashMap<>(b.getSkillXpByName());
-		out.uncreditedXpBySkill = new LinkedHashMap<>(b.getUncreditedXpBySkill());
-		return out;
-	}
 /** Gson-mapped shape of the on-disk save JSON; field names are the wire format. */
 	private static class SerializedState
 	{
@@ -250,20 +172,12 @@ public class TcgStateCodec
 		private List<CardEntry> cardEntries;
 		private List<SerializedInstance> cardInstances;
 		private Double packRevealOverlayScale;
-		private SerializedSkillCreditBaseline skillCreditBaseline;
 		private Long totalCreditsGained;
 		private Long profileCreatedAtUnix;
 		private Long profileSavedAtUnix;
 		private Long cloudRevision;
 		private String cloudStateHash;
 		private int[] sidebarRanks;
-	}
-/** Gson-mapped shape of the serialized skill-credit baseline, including the legacy {@code uncreditedXp} field. */
-	private static class SerializedSkillCreditBaseline
-	{
-		private Map<String, Integer> skillXp;
-		private Map<String, Long> uncreditedXpBySkill;
-		private Long uncreditedXp;
 	}
 /** Gson-mapped shape of a legacy pre-{@code cardEntries} per-instance row. */
 	private static class SerializedInstance

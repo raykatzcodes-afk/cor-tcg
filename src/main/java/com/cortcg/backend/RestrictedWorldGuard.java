@@ -8,7 +8,7 @@ import javax.inject.Singleton;
 import net.runelite.api.Client;
 import net.runelite.api.WorldType;
 /**
- * Detects world types (PvP arena, Deadman, seasonal, etc.) where cloud credits/attests must be
+ * Detects world types (PvP arena, Deadman, seasonal, etc.) where points must be
  * disabled, and describes which blocked types are active on the current world.
  */
 @Singleton
@@ -23,7 +23,7 @@ public final class RestrictedWorldGuard
 		WorldType.NOSAVE_MODE,
 		WorldType.BETA_WORLD);
 
-	public static final String STATUS_MESSAGE = "Credits disabled on this world type";
+	public static final String STATUS_MESSAGE = "Points are disabled on this world type.";
 
 	private final Client client;
 
