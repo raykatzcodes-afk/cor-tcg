@@ -1,5 +1,7 @@
 # CoR TCG
 
+[![CI](https://github.com/raykatzcodes-afk/cor-tcg/actions/workflows/ci.yml/badge.svg)](https://github.com/raykatzcodes-afk/cor-tcg/actions/workflows/ci.yml)
+
 A RuneLite plugin for collecting the CoR clan's own trading cards. Earn points, open packs and build your
 collection, all tied to your CoR profile on the clan server.
 
